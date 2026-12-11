@@ -1,0 +1,11 @@
+{
+  "appId": "fr.perso.monmemo",
+  "appName": "MonMémo",
+  "webDir": "www",
+  "plugins": {
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_monmemo",
+      "iconColor": "#3B2BD1"
+    }
+  }
+}

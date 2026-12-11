@@ -1,0 +1,145 @@
+// MonMémo — logique métier sans interface (dates, récurrences, rappels, récap).
+// Toutes les fonctions reçoivent l'heure « now » en paramètre, pour être testables.
+(function (root) {
+  'use strict';
+  const H = 3600e3, D = 864e5, MIN = 6e4;
+  const WD = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+  const DEFAULT_TIME = '09:00';
+  const RECAP_HOUR = 9;
+  const RECAP_DAYS = 7;          // récaps programmés à l'avance
+  const REC_MAX_OCC = 10;        // occurrences récurrentes programmées à l'avance (max)
+  const REC_MAX_DAYS = 62;       // … sur cette période au plus
+
+  const pad = n => String(n).padStart(2, '0');
+  const mid = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
+  const iso = t => { const d = new Date(t); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
+  const hm = t => { const d = new Date(t); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+  const at = (now, dayOffset, h, m = 0) => { const d = new Date(now); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + dayOffset); d.setHours(h, m, 0, 0); return d.getTime(); };
+  const roundMin = t => Math.round(t / MIN) * MIN;
+
+  function matches(r, d) {
+    const wd = d.getDay(), dt = d.getDate(), dim = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+    switch (r.type) {
+      case 'daily': return true;
+      case 'weekly': return wd === r.wd;
+      case 'nweeks': {
+        if (wd !== r.wd) return false;
+        const w = Math.round((mid(d) - mid(r.anchor)) / (7 * D));
+        return ((w % r.n) + r.n) % r.n === 0;
+      }
+      case 'mdate': return dt === Math.min(r.day, dim);
+      case 'mnth': return wd === r.wd && (r.nth === -1 ? dt + 7 > dim : Math.ceil(dt / 7) === r.nth);
+      default: return false;
+    }
+  }
+  // Première occurrence strictement après t.
+  function occAfter(r, t) {
+    const [h, m] = (r.time || DEFAULT_TIME).split(':').map(Number);
+    const b = new Date(t); b.setHours(0, 0, 0, 0);
+    for (let i = 0; i < 800; i++) {
+      const c = new Date(b); c.setDate(b.getDate() + i); c.setHours(h, m, 0, 0);
+      if (c.getTime() > t && matches(r, c)) return c.getTime();
+    }
+    return null;
+  }
+  function anchorFor(now, wd) { const d = new Date(now); d.setHours(0, 0, 0, 0); while (d.getDay() !== wd) d.setDate(d.getDate() + 1); return d.getTime(); }
+  function recLabel(r) {
+    const t = (r.time || DEFAULT_TIME).replace(':', 'h'), w = WD[r.wd];
+    const s = r.type === 'daily' ? 'Tous les jours'
+      : r.type === 'weekly' ? `Tous les ${w}s`
+      : r.type === 'nweeks' ? `Un ${w} sur ${r.n}`
+      : r.type === 'mdate' ? `Tous les mois, le ${r.day}`
+      : `Le ${r.nth === 1 ? '1er' : r.nth === -1 ? 'dernier' : r.nth + 'e'} ${w} du mois`;
+    return s + ' à ' + t;
+  }
+
+  // Récurrence : base = occurrence en cours (non décalée), next = heure du rappel en cours (éventuellement reportée).
+  // Une occurrence non honorée est remplacée par la suivante quand celle-ci arrive (R4).
+  function norm(t, now) {
+    if (!t.rec || t.done) return t;
+    if (t.next == null || t.base == null) t.base = t.next = occAfter(t.rec, now);
+    let n = occAfter(t.rec, t.base);
+    while (n && n <= now) { t.base = t.next = n; n = occAfter(t.rec, n); }
+    return t;
+  }
+  function status(t, now) {
+    if (t.done) return 'done';
+    if (t.rec) return t.next <= now ? 'over' : 'up';
+    if (!t.rem.length) return 'none';
+    return t.rem.some(r => r.at <= now) ? 'over' : 'up';
+  }
+  const overAt = (t, now) => t.rec ? t.next : Math.min(...t.rem.filter(r => r.at <= now).map(r => r.at));
+  const nextAt = (t, now) => t.rec ? t.next : Math.min(...t.rem.filter(r => r.at > now).map(r => r.at));
+
+  // Une tâche sera-t-elle non honorée à l'instant T, si rien ne change d'ici là ?
+  function overdueAt(t, T) {
+    if (t.done) return false;
+    if (t.rec) {
+      let base = t.base, next = t.next, n = occAfter(t.rec, base);
+      while (n && n <= T) { base = next = n; n = occAfter(t.rec, n); }
+      return next != null && next <= T;
+    }
+    return t.rem.some(r => r.at <= T);
+  }
+
+  function markDone(t, now) {
+    if (t.rec) { t.base = t.next = occAfter(t.rec, t.base); norm(t, now); return t.next; }
+    t.done = true; t.doneAt = now; return null;
+  }
+  // mode : 'h' (+1 h), 'd' (demain même heure), 'c' (date choisie : custom). which : heure du rappel visé.
+  function postpone(t, mode, custom, which, now) {
+    const nt = b => {
+      if (mode === 'h') return roundMin(now + H);
+      if (mode === 'd') { const x = new Date(b), d = new Date(now); d.setDate(d.getDate() + 1); d.setHours(x.getHours(), x.getMinutes(), 0, 0); return d.getTime(); }
+      return custom;
+    };
+    if (t.rec) { t.next = nt(t.next); return t.next; }
+    const s = [...t.rem].sort((a, b) => a.at - b.at);
+    const r = t.rem.find(x => x.at === which) || s.find(x => x.at <= now) || s[0];
+    if (!r) return null;
+    r.at = nt(r.at); return r.at;
+  }
+
+  // Identifiant de notification stable (entier 32 bits positif) à partir d'une clé texte.
+  function nid(key) {
+    let h = 2166136261;
+    for (let i = 0; i < key.length; i++) { h ^= key.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return (h >>> 1) || 1;
+  }
+
+  // Liste des notifications qui devraient être programmées à partir de maintenant.
+  function desiredNotifications(tasks, now) {
+    const out = [];
+    for (const t of tasks) {
+      if (t.done) continue;
+      if (t.rec) {
+        let times = [];
+        if (t.next > now) times.push(t.next);
+        let n = occAfter(t.rec, t.base), lim = now + REC_MAX_DAYS * D;
+        while (n && n <= lim && times.length < REC_MAX_OCC) { if (n > now && !times.includes(n)) times.push(n); n = occAfter(t.rec, n); }
+        for (const x of times) out.push({ kind: 't', taskId: t.id, at: x, title: t.title, body: t.note || recLabel(t.rec), id: nid(`t|${t.id}|${x}|${t.title}`) });
+      } else {
+        for (const r of t.rem) if (r.at > now) out.push({ kind: 't', taskId: t.id, at: r.at, title: t.title, body: t.note || '', id: nid(`t|${t.id}|${r.id}|${r.at}|${t.title}`) });
+      }
+    }
+    for (let d = 0; d <= RECAP_DAYS; d++) {
+      const T = at(now, d, RECAP_HOUR);
+      if (T <= now) continue;
+      // Strictement avant 9h : un rappel prévu pile à 9h arrive par sa propre notification.
+      const list = tasks.filter(t => overdueAt(t, T - 1)).sort((a, b) => a.title.localeCompare(b.title, 'fr'));
+      if (!list.length) continue;
+      const titles = list.map(t => t.title), k = list.length;
+      out.push({
+        kind: 'recap', at: T,
+        title: `Récap du matin : ${k} tâche${k > 1 ? 's' : ''} non honorée${k > 1 ? 's' : ''}`,
+        body: titles.slice(0, 5).join(' · ') + (k > 5 ? ` · +${k - 5} autres` : ''),
+        inboxList: titles.slice(0, 5),
+        summaryText: k > 5 ? `+${k - 5} autres` : undefined,
+        id: nid(`recap|${T}|${titles.join('|')}`),
+      });
+    }
+    return out;
+  }
+
+  root.MM = { H, D, WD, DEFAULT_TIME, pad, mid, iso, hm, at, matches, occAfter, anchorFor, recLabel, norm, status, overAt, nextAt, overdueAt, markDone, postpone, nid, desiredNotifications };
+})(typeof window !== 'undefined' ? window : globalThis);

@@ -1,0 +1,44 @@
+# MonMémo
+
+Ma liste de tâches avec rappels, pour Android. Version 1.0.0.
+
+## Installer (une seule fois)
+
+Dans le Terminal, depuis ce dossier :
+
+```
+npm ci
+npm run android:setup
+npm run android:open
+```
+
+`npm ci` installe exactement les versions verrouillées dans `package-lock.json`
+(toutes les dépendances, avec leur empreinte de vérification).
+
+Android Studio s'ouvre : choisir le téléphone dans la barre du haut, puis ▶ (Run).
+
+## Après une modification du code
+
+```
+npm run android:sync
+```
+
+puis ▶ (Run) dans Android Studio. Les tâches enregistrées sur le téléphone sont conservées.
+
+## Vérifier la logique
+
+```
+npm test
+```
+
+## Contenu
+
+- `www/index.html` : page et styles
+- `www/app.js` : interface, stockage, synchronisation des rappels
+- `www/logic.js` : récurrences, rappels, récap du matin (sans interface)
+- `resources/` : icônes, son silencieux, écran de lancement (copiés dans le projet Android)
+- `scripts/` : copie des bibliothèques, installation Android, tests
+
+## Versions
+
+Capacitor 8.6.3 · local-notifications 8.3.1 · app 8.1.2 · preferences 8.0.1 · filesystem 8.1.6 · share 8.0.3

@@ -1,0 +1,340 @@
+// MonMémo — interface, stockage, synchronisation des rappels.
+{
+const VERSION = '1.0.0';
+const MM = window.MM;
+const LN = window.capacitorLocalNotifications && window.capacitorLocalNotifications.LocalNotifications;
+const App = window.capacitorApp && window.capacitorApp.App;
+const Pref = window.capacitorPreferences && window.capacitorPreferences.Preferences;
+const FS = window.capacitorFilesystemPluginCapacitor && window.capacitorFilesystemPluginCapacitor.Filesystem;
+const Share = window.capacitorShare && window.capacitorShare.Share;
+const native = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+const KEY = 'monmemo';
+const CHANNEL = 'rappels';
+
+const now = () => Date.now();
+const uid = () => Math.random().toString(36).slice(2, 10);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const { WD, iso, hm, at, mid, D } = MM;
+const fdate = t => new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }).format(t);
+const dayLabel = t => { const k = Math.round((mid(t) - mid(now())) / D); return k === 0 ? "Aujourd'hui" : k === 1 ? 'Demain' : k === -1 ? 'Hier' : fdate(t); };
+const when = t => dayLabel(t) + ' ' + hm(t);
+
+let data = { version: 1, lists: [{ id: 'ma-liste', name: 'Ma liste' }], tasks: [], nmap: {} };
+let draft = null, undoSnap = null, toastTimer = null;
+const st = { view: 'home', menu: false, dlg: null, toast: null, notifOff: false, exactOff: false, isBg: false, resumedAt: 0, startedAt: Date.now() };
+const byId = id => data.tasks.find(t => t.id === id);
+
+// ---------- Stockage ----------
+async function load() {
+  try {
+    const raw = Pref ? (await Pref.get({ key: KEY })).value : localStorage.getItem(KEY);
+    if (raw) { const o = JSON.parse(raw); if (o && Array.isArray(o.tasks)) data = Object.assign(data, o); }
+  } catch (e) { console.error('Lecture impossible', e); }
+  data.nmap = data.nmap || {};
+}
+async function persist() {
+  const raw = JSON.stringify(data);
+  try { if (Pref) await Pref.set({ key: KEY, value: raw }); else localStorage.setItem(KEY, raw); }
+  catch (e) { toast("Impossible d'enregistrer : " + e.message); }
+}
+function commit() { data.tasks.forEach(t => MM.norm(t, now())); persist(); scheduleSync(); render(); }
+
+// ---------- Rappels : réconciliation avec ce qui est programmé dans le téléphone ----------
+let syncChain = Promise.resolve();
+function scheduleSync() { syncChain = syncChain.then(doSync).catch(e => console.error('sync', e)); return syncChain; }
+async function doSync() {
+  if (!LN) return;
+  const t0 = now();
+  data.tasks.forEach(t => MM.norm(t, t0));
+  const want = MM.desiredNotifications(data.tasks, t0);
+  const wantIds = new Set(want.map(w => w.id));
+  const pend = (await LN.getPending()).notifications || [];
+  const pendIds = new Set(pend.map(p => p.id));
+  const toCancel = pend.filter(p => !wantIds.has(p.id) && p.extra && p.extra.at > t0).map(p => ({ id: p.id }));
+  if (toCancel.length) await LN.cancel({ notifications: toCancel });
+  const toAdd = want.filter(w => !pendIds.has(w.id));
+  if (toAdd.length) {
+    const r = await LN.schedule({ notifications: toAdd.map(w => ({
+      id: w.id, title: w.title, body: w.body || undefined,
+      largeBody: w.kind === 't' && w.body ? w.body : undefined,
+      inboxList: w.inboxList, summaryText: w.summaryText,
+      channelId: CHANNEL, actionTypeId: w.kind === 't' ? 'rappel' : undefined,
+      extra: { k: w.kind, taskId: w.taskId, at: w.at },
+      schedule: { at: new Date(w.at), allowWhileIdle: true },
+    })) });
+    if (r && r.warning) { st.exactOff = true; render(); }
+  }
+  for (const w of want) if (w.taskId) data.nmap[w.id] = w.taskId;
+  try {
+    const del = (await LN.getDeliveredNotifications()).notifications || [];
+    const rm = [];
+    for (const n of del) {
+      const tid = data.nmap[n.id]; if (!tid) continue;
+      const t = byId(tid);
+      if (!t || t.done || MM.status(t, t0) !== 'over') rm.push(n.id);
+    }
+    if (rm.length) await LN.removeDeliveredNotificationsById({ ids: rm });
+    const keep = new Set([...want.map(w => w.id), ...del.map(n => n.id)]);
+    for (const k of Object.keys(data.nmap)) if (!keep.has(Number(k))) delete data.nmap[k];
+  } catch (e) { console.warn('delivered', e); }
+  await persist();
+}
+
+async function checkPerms(ask) {
+  if (!LN) return;
+  try {
+    let p = await LN.checkPermissions();
+    if (ask && p.display !== 'granted' && p.display !== 'denied') p = await LN.requestPermissions();
+    st.notifOff = p.display !== 'granted';
+  } catch (e) { /* ignore */ }
+  try { const x = await LN.checkExactNotificationSetting(); st.exactOff = x.exact_alarm !== 'granted'; } catch (e) { /* ignore */ }
+  render();
+}
+
+async function setupNative() {
+  if (!LN) return;
+  try {
+    await LN.createChannel({ id: CHANNEL, name: 'Rappels', description: 'Rappels de MonMémo, en bandeau et sans son', importance: 4, sound: 'silence.wav', vibration: false, visibility: 1 });
+    await LN.registerActionTypes({ types: [{ id: 'rappel', actions: [{ id: 'fait', title: 'Fait' }, { id: 'plus1h', title: '+1h' }, { id: 'demain', title: 'Demain' }] }] });
+  } catch (e) { console.error('setup', e); }
+  LN.addListener('localNotificationActionPerformed', a => {
+    const ex = (a.notification && a.notification.extra) || {};
+    if (ex.k === 'recap') { st.view = 'home'; st.dlg = null; render(); return; }
+    const t = byId(ex.taskId);
+    if (!t) { render(); return; }
+    if (a.actionId === 'tap') { openTask(t); return; }
+    if (a.actionId === 'fait') doDone(t);
+    else if (a.actionId === 'plus1h') doPostpone(t, 'h', null, ex.at);
+    else if (a.actionId === 'demain') doPostpone(t, 'd', null, ex.at);
+    else return;
+    const fromOutside = st.isBg || now() - st.resumedAt < 3000 || now() - st.startedAt < 5000;
+    if (fromOutside && App) setTimeout(() => App.minimizeApp().catch(() => {}), 1200);
+  });
+  if (App) {
+    App.addListener('pause', () => { st.isBg = true; });
+    App.addListener('resume', () => { st.isBg = false; st.resumedAt = now(); render(); scheduleSync(); checkPerms(false); });
+    App.addListener('backButton', () => {
+      if (st.dlg) { st.dlg = null; return paint(); }
+      if (st.menu) { st.menu = false; return paint(); }
+      if (st.view !== 'home') { st.view = 'home'; return render(); }
+      App.minimizeApp().catch(() => {});
+    });
+  }
+}
+
+// ---------- Actions ----------
+function snap() { undoSnap = JSON.stringify(data.tasks); }
+function doDone(t) {
+  snap();
+  const nx = MM.markDone(t, now());
+  toast(t.rec ? 'Fait pour cette fois. Prochain rappel : ' + when(nx).toLowerCase() : 'Fait : ' + t.title, true);
+  commit();
+}
+function doPostpone(t, mode, custom, which) {
+  snap();
+  const v = MM.postpone(t, mode, custom, which, now());
+  if (v) toast('Reporté à ' + when(v).toLowerCase(), true);
+  commit();
+}
+function openTask(t) { draft = toDraft(t); st.view = 'edit'; st.dlg = null; st.menu = false; render(); }
+
+// ---------- Écrans ----------
+function homeHtml() {
+  const t0 = now(), open = data.tasks.filter(t => !t.done);
+  const over = open.filter(t => MM.status(t, t0) === 'over').sort((a, b) => MM.overAt(a, t0) - MM.overAt(b, t0));
+  const none = open.filter(t => MM.status(t, t0) === 'none');
+  const up = open.filter(t => MM.status(t, t0) === 'up').sort((a, b) => MM.nextAt(a, t0) - MM.nextAt(b, t0));
+  const row = (t, k) => {
+    const time = k === 'over' ? MM.overAt(t, t0) : k === 'up' ? MM.nextAt(t, t0) : null;
+    return `<li class="row ${k}"><button class="ck" data-act="check" data-id="${t.id}" aria-label="Marquer comme faite : ${esc(t.title)}"><span></span></button><button class="rb" data-act="open" data-id="${t.id}"><span class="tt">${esc(t.title)}</span><span class="mt">${time ? `<span class="tm">${k === 'up' ? hm(time) : when(time)}</span>` : ''}${t.rec ? `<span>↻ ${esc(MM.recLabel(t.rec))}</span>` : ''}${!t.rec && t.rem.length > 1 ? `<span>${t.rem.length} rappels</span>` : ''}${t.note ? '<span>Note</span>' : ''}</span></button></li>`;
+  };
+  let days = '', last = '';
+  for (const t of up) { const l = dayLabel(MM.nextAt(t, t0)); if (l !== last) { days += `${last ? '</ul>' : ''}<p class="day">${l}</p><ul>`; last = l; } days += row(t, 'up'); }
+  if (last) days += '</ul>';
+  const head = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).format(t0);
+  const banners = (st.notifOff ? `<div class="banner"><span><b>Notifications désactivées.</b> Tu ne recevras pas tes rappels. Active-les dans Paramètres › Applications › MonMémo › Notifications.</span><button class="btn" data-act="perm-notif">Autoriser</button></div>` : '')
+    + (st.exactOff ? `<div class="banner"><span><b>Alarmes exactes désactivées.</b> Tes rappels risquent d'arriver en retard.</span><button class="btn" data-act="perm-exact">Ouvrir le réglage</button></div>` : '');
+  const body = open.length ? `<h2 class="sh late">Non honorées <span class="n">${over.length}</span></h2>${over.length ? `<ul>${over.map(t => row(t, 'over')).join('')}</ul>` : '<p class="empty">Rien en retard.</p>'}
+  <h2 class="sh">Sans rappel <span class="n">${none.length}</span></h2>${none.length ? `<ul>${none.map(t => row(t, 'none')).join('')}</ul>` : '<p class="empty">Aucune tâche sans rappel.</p>'}
+  <h2 class="sh">À venir <span class="n">${up.length}</span></h2>${days || '<p class="empty">Aucun rappel à venir.</p>'}`
+    : `<div class="hello"><b>Rien à faire pour l'instant</b>Ajoute ta première tâche avec le bouton +.</div>`;
+  return `<header class="top"><div><h1>MonMémo</h1><p class="sub">${head[0].toUpperCase() + head.slice(1)}</p></div><button class="icon" data-act="menu" aria-label="Menu">⋮</button></header>
+  ${banners}${body}<button class="fab" data-act="new" aria-label="Nouvelle tâche">+</button>`;
+}
+
+function doneHtml() {
+  const d = data.tasks.filter(t => t.done).sort((a, b) => b.doneAt - a.doneAt);
+  return `<div class="bar"><button class="icon" data-act="home" aria-label="Retour">←</button><h2>Faites</h2></div>${d.length ? `<ul>${d.map(t => `<li class="row dn"><span class="ck"><span style="background:var(--mu)"></span></span><div class="rb"><span class="tt">${esc(t.title)}</span><span class="mt">Faite ${when(t.doneAt).toLowerCase()}</span></div><button class="btn" data-act="reopen" data-id="${t.id}">Rouvrir</button></li>`).join('')}</ul>` : '<p class="empty" style="margin-top:16px">Aucune tâche faite.</p>'}<p class="ver">MonMémo ${VERSION}</p>`;
+}
+
+function toDraft(t) {
+  const r = t && t.rec, n = new Date(now());
+  return {
+    id: t ? t.id : null, title: t ? t.title : '', note: t ? t.note || '' : '', err: 0,
+    mode: !t ? 'rem' : r ? 'rec' : t.rem.length ? 'rem' : 'none',
+    rems: t && !r ? t.rem.map(x => ({ id: x.id, date: iso(x.at), time: hm(x.at) })) : [],
+    rec: r ? { ...r } : { type: 'weekly', wd: n.getDay(), n: 2, day: n.getDate(), nth: 1, time: '' },
+  };
+}
+function harvest() {
+  if (st.view !== 'edit') return;
+  const g = id => document.getElementById(id), d = draft, r = d.rec;
+  if (g('fTitle')) d.title = g('fTitle').value;
+  if (g('fNote')) d.note = g('fNote').value;
+  d.rems.forEach(x => { if (g('rd-' + x.id)) x.date = g('rd-' + x.id).value; if (g('rt-' + x.id)) x.time = g('rt-' + x.id).value; });
+  if (g('rType')) r.type = g('rType').value;
+  if (g('rWd')) r.wd = +g('rWd').value;
+  if (g('rN')) r.n = Math.min(8, Math.max(2, +g('rN').value || 2));
+  if (g('rDay')) r.day = Math.min(31, Math.max(1, +g('rDay').value || 1));
+  if (g('rNth')) r.nth = +g('rNth').value;
+  if (g('rTime')) r.time = g('rTime').value;
+}
+function editHtml() {
+  const d = draft, t = d.id && byId(d.id), r = d.rec;
+  const wdSel = `<select id="rWd" aria-label="Jour">${[1, 2, 3, 4, 5, 6, 0].map(i => `<option value="${i}" ${r.wd === i ? 'selected' : ''}>${WD[i]}</option>`).join('')}</select>`;
+  const types = [['daily', 'Tous les jours'], ['weekly', 'Chaque semaine'], ['nweeks', 'Toutes les X semaines'], ['mdate', 'Chaque mois, même date'], ['mnth', 'Chaque mois, le N-ième jour']];
+  const pr = { ...r }; if (pr.type === 'nweeks') pr.anchor = r.anchor || MM.anchorFor(now(), r.wd);
+  const nx = MM.occAfter(pr, now());
+  const recH = `<label class="fl" for="rType">Fréquence</label><select id="rType">${types.map(([v, l]) => `<option value="${v}" ${r.type === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    ${r.type === 'nweeks' ? `<div class="inl">Toutes les <input type="number" id="rN" min="2" max="8" value="${r.n}" aria-label="Nombre de semaines"> semaines, le</div>` : ''}
+    ${r.type === 'mnth' ? `<div class="inl">Le <select id="rNth" aria-label="Rang">${[[1, '1er'], [2, '2e'], [3, '3e'], [4, '4e'], [-1, 'dernier']].map(([v, l]) => `<option value="${v}" ${r.nth === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>` : ''}
+    ${['weekly', 'nweeks', 'mnth'].includes(r.type) ? wdSel : ''}
+    ${r.type === 'mdate' ? `<div class="inl">Le <input type="number" id="rDay" min="1" max="31" value="${r.day}" aria-label="Jour du mois"> de chaque mois</div>` : ''}
+    <label class="fl" for="rTime">Heure <span class="opt">vide = 9h</span></label><input type="time" id="rTime" value="${r.time}">
+    <p class="prev">${esc(MM.recLabel(r))}<br>Prochain rappel : <b>${nx ? when(nx) : '—'}</b></p>`;
+  const remH = `${d.rems.map(x => `<div class="rem"><input type="date" id="rd-${x.id}" value="${x.date}" aria-label="Date du rappel"><input type="time" id="rt-${x.id}" value="${x.time}" aria-label="Heure du rappel"><button class="icon" data-act="del-rem" data-id="${x.id}" aria-label="Retirer ce rappel">×</button></div>`).join('')}
+    <div class="chips"><button class="chip" data-act="add-tomorrow">+ Demain 9h</button><button class="chip" data-act="add-date">+ Autre date</button></div><p class="hint">Sans heure, le rappel arrive à 9h.</p>`;
+  return `<div class="bar"><button class="icon" data-act="home" aria-label="Retour">←</button><h2>${d.id ? 'Tâche' : 'Nouvelle tâche'}</h2><button class="btn pri" data-act="save">Enregistrer</button></div>
+  <div class="form">${t && !t.done ? `<div class="acts"><button class="btn ok" data-act="f-done">✓ Fait</button>${MM.status(t, now()) !== 'none' ? '<button class="btn" data-act="f-post">Reporter</button>' : ''}<button class="btn ghost danger" data-act="f-del">Supprimer</button></div>` : ''}
+  <label class="fl" for="fTitle">Titre</label><input id="fTitle" value="${esc(d.title)}" placeholder="Appeler le notaire" autocomplete="off" enterkeyhint="done">${d.err ? '<p class="err">Le titre est obligatoire.</p>' : ''}
+  <label class="fl" for="fNote">Note <span class="opt">optionnelle</span></label><textarea id="fNote" rows="2">${esc(d.note)}</textarea>
+  <p class="fl">Rappels</p><div class="seg">${[['none', 'Aucun'], ['rem', 'À une date'], ['rec', 'Répéter']].map(([v, l]) => `<button data-act="mode" data-v="${v}" aria-pressed="${d.mode === v}">${l}</button>`).join('')}</div>
+  ${d.mode === 'rem' ? remH : d.mode === 'rec' ? recH : '<p class="hint">La tâche apparaîtra dans « Sans rappel ».</p>'}</div>`;
+}
+
+function save() {
+  harvest();
+  const d = draft;
+  if (!d.title.trim()) { d.err = 1; render(); return; }
+  const isNew = !d.id;
+  const t = isNew ? { id: uid(), list: 'ma-liste', title: '', note: '', done: false, created: now(), rem: [], rec: null, base: null, next: null } : byId(d.id);
+  if (!t) { st.view = 'home'; render(); return; }
+  t.title = d.title.trim(); t.note = d.note.trim();
+  if (d.mode === 'rec') {
+    const nr = { ...d.rec };
+    if (nr.type === 'nweeks') nr.anchor = (t.rec && t.rec.type === 'nweeks' && t.rec.wd === nr.wd && t.rec.n === nr.n && t.rec.anchor) ? t.rec.anchor : MM.anchorFor(now(), nr.wd);
+    else delete nr.anchor;
+    if (JSON.stringify(t.rec) !== JSON.stringify(nr)) { t.base = t.next = null; }
+    t.rec = nr; t.rem = [];
+  } else {
+    t.rec = null; t.base = t.next = null;
+    t.rem = d.mode === 'rem' ? d.rems.filter(x => x.date).map(x => ({ id: x.id, at: new Date(x.date + 'T' + (x.time || MM.DEFAULT_TIME)).getTime() })) : [];
+  }
+  if (isNew) data.tasks.push(t);
+  st.view = 'home';
+  toast(isNew ? 'Tâche créée.' : 'Tâche enregistrée.');
+  commit();
+}
+
+function dlgHtml() {
+  const g = st.dlg; if (!g) return '';
+  let c = '';
+  if (g.k === 'post') c = `<h3>Reporter</h3><button class="btn" data-act="post" data-v="h">Dans 1 heure</button><button class="btn" data-act="post" data-v="d">Demain à la même heure</button>
+    <p class="fl">Ou choisir</p><div class="rem" style="grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)"><input type="date" id="pD" value="${iso(at(now(), 1, 9))}" aria-label="Date"><input type="time" id="pT" value="09:00" aria-label="Heure"></div><button class="btn pri" data-act="post-c">Reporter à cette date</button>`;
+  if (g.k === 'del') c = `<h3>Supprimer cette tâche ?</h3><p>Ses rappels seront annulés.</p><button class="btn pri" data-act="del-ok">Supprimer</button><button class="btn" data-act="close">Annuler</button>`;
+  if (g.k === 'import') c = `<h3>Importer cette sauvegarde ?</h3><p>${g.count} tâche${g.count > 1 ? 's' : ''}, exportée${g.count > 1 ? 's' : ''} ${esc(g.when)}. Elle remplacera toutes tes données actuelles.</p><button class="btn pri" data-act="import-ok">Remplacer mes données</button><button class="btn" data-act="close">Annuler</button>`;
+  return `<div class="veil" data-act="veil"><div class="sheet" role="dialog" aria-modal="true">${c}</div></div>`;
+}
+
+function toast(msg, undo) { st.toast = { msg, undo }; clearTimeout(toastTimer); toastTimer = setTimeout(() => { st.toast = null; paint(); }, 5000); }
+function paint() {
+  const q = id => document.getElementById(id);
+  q('dlg').innerHTML = dlgHtml();
+  q('menu').innerHTML = st.menu ? `<div class="menu"><button data-act="done-view">Tâches faites (${data.tasks.filter(t => t.done).length})</button><button data-act="export">Exporter mes données</button><button data-act="import">Importer une sauvegarde</button></div>` : '';
+  q('toast').innerHTML = st.toast ? `<div class="ts"><span>${esc(st.toast.msg)}</span>${st.toast.undo ? '<button data-act="undo">Annuler</button>' : ''}</div>` : '';
+}
+function render() {
+  data.tasks.forEach(t => MM.norm(t, now()));
+  document.getElementById('view').innerHTML = st.view === 'edit' ? editHtml() : st.view === 'done' ? doneHtml() : homeHtml();
+  paint();
+}
+
+// ---------- Export / import ----------
+async function doExport() {
+  const obj = { app: 'MonMémo', version: 1, exportedAt: new Date().toISOString(), lists: data.lists, tasks: data.tasks };
+  const json = JSON.stringify(obj, null, 1);
+  const name = `MonMemo-sauvegarde-${iso(now())}.json`;
+  if (!FS || !Share || !native) { toast("L'export fonctionne dans l'app installée."); return; }
+  try {
+    const w = await FS.writeFile({ path: name, data: json, directory: 'CACHE', encoding: 'utf8' });
+    await Share.share({ title: 'Sauvegarde MonMémo', text: `Sauvegarde MonMémo du ${fdate(now())}`, files: [w.uri], dialogTitle: 'Envoyer la sauvegarde' });
+  } catch (e) { if (!/cancel/i.test(String(e && e.message))) toast('Export impossible : ' + (e && e.message)); }
+}
+let pendingImport = null;
+async function readImport(file) {
+  try {
+    const o = JSON.parse(await file.text());
+    if (!o || !Array.isArray(o.tasks) || !o.tasks.every(t => t && typeof t.id === 'string' && typeof t.title === 'string' && Array.isArray(t.rem))) throw new Error('format');
+    pendingImport = o;
+    st.dlg = { k: 'import', count: o.tasks.length, when: o.exportedAt ? 'le ' + fdate(new Date(o.exportedAt).getTime()) : '' };
+    paint();
+  } catch (e) { toast("Ce fichier n'est pas une sauvegarde MonMémo valide."); }
+}
+
+// ---------- Événements ----------
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-act]');
+  if (st.menu && !(b && b.closest('.menu')) && !(b && b.dataset.act === 'menu')) { st.menu = false; paint(); }
+  if (!b) return;
+  const a = b.dataset.act, id = b.dataset.id, t = id && byId(id);
+  if (a === 'veil' && e.target !== b) return;
+  switch (a) {
+    case 'menu': st.menu = !st.menu; return paint();
+    case 'new': draft = toDraft(null); st.view = 'edit'; render(); document.getElementById('fTitle').focus(); return;
+    case 'open': return t && openTask(t);
+    case 'check': return t && doDone(t);
+    case 'home': st.view = 'home'; return render();
+    case 'done-view': st.menu = false; st.view = 'done'; return render();
+    case 'reopen': snap(); t.done = false; t.doneAt = null; toast('Tâche rouverte.', true); return commit();
+    case 'save': return save();
+    case 'mode': harvest(); draft.mode = b.dataset.v; return render();
+    case 'add-tomorrow': harvest(); draft.rems.push({ id: uid(), date: iso(at(now(), 1, 9)), time: '09:00' }); return render();
+    case 'add-date': harvest(); draft.rems.push({ id: uid(), date: iso(now()), time: '' }); return render();
+    case 'del-rem': harvest(); draft.rems = draft.rems.filter(x => x.id !== id); return render();
+    case 'f-done': { const x = byId(draft.id); st.view = 'home'; return x && doDone(x); }
+    case 'f-post': st.dlg = { k: 'post', id: draft.id }; return paint();
+    case 'f-del': st.dlg = { k: 'del', id: draft.id }; return paint();
+    case 'post': { const x = byId(st.dlg.id); st.dlg = null; st.view = 'home'; return x && doPostpone(x, b.dataset.v); }
+    case 'post-c': {
+      const dd = document.getElementById('pD').value, hh = document.getElementById('pT').value || MM.DEFAULT_TIME;
+      if (!dd) return;
+      const x = byId(st.dlg.id); st.dlg = null; st.view = 'home';
+      return x && doPostpone(x, 'c', new Date(dd + 'T' + hh).getTime());
+    }
+    case 'del-ok': snap(); data.tasks = data.tasks.filter(x => x.id !== st.dlg.id); st.dlg = null; st.view = 'home'; toast('Tâche supprimée.', true); return commit();
+    case 'close': case 'veil': st.dlg = null; pendingImport = null; return paint();
+    case 'export': st.menu = false; paint(); return doExport();
+    case 'import': st.menu = false; paint(); { const f = document.getElementById('impFile'); f.value = ''; f.click(); } return;
+    case 'import-ok':
+      if (pendingImport) { snap(); data.tasks = pendingImport.tasks; data.lists = pendingImport.lists || data.lists; pendingImport = null; }
+      st.dlg = null; st.view = 'home'; toast('Sauvegarde importée.', true); return commit();
+    case 'perm-notif': return checkPerms(true);
+    case 'perm-exact': return LN && LN.changeExactNotificationSetting().then(() => checkPerms(false)).catch(() => {});
+    case 'undo': if (undoSnap) { data.tasks = JSON.parse(undoSnap); undoSnap = null; } st.toast = null; return commit();
+  }
+});
+document.addEventListener('change', e => {
+  if (e.target.id === 'impFile' && e.target.files && e.target.files[0]) return readImport(e.target.files[0]);
+  if (st.view === 'edit' && e.target.matches('#rType,#rWd,#rN,#rDay,#rNth,#rTime')) { harvest(); render(); }
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && (st.dlg || st.menu)) { st.dlg = null; st.menu = false; paint(); } });
+setInterval(() => { if (st.view === 'home' && !st.dlg && !st.isBg) render(); }, 60000);
+
+(async () => {
+  await load();
+  await setupNative();
+  render();
+  await checkPerms(true);
+  scheduleSync();
+})();
+}

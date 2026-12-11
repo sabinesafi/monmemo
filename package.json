@@ -1,0 +1,25 @@
+{
+  "name": "monmemo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "MonMémo : ma liste de tâches avec rappels, pour Android",
+  "scripts": {
+    "postinstall": "node scripts/copy-libs.mjs",
+    "android:setup": "npx cap add android && node scripts/setup-android.mjs && npx cap sync android",
+    "android:sync": "node scripts/copy-libs.mjs && node scripts/setup-android.mjs && npx cap sync android",
+    "android:open": "npx cap open android",
+    "test": "node scripts/test-logic.mjs"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.6.3",
+    "@capacitor/app": "8.1.2",
+    "@capacitor/core": "8.6.3",
+    "@capacitor/filesystem": "8.1.6",
+    "@capacitor/local-notifications": "8.3.1",
+    "@capacitor/preferences": "8.0.1",
+    "@capacitor/share": "8.0.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.6.3"
+  }
+}
