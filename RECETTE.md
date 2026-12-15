@@ -1,22 +1,28 @@
 # Recette de MonMémo
 
-À dérouler sur le Samsung S21 après chaque installation d'une nouvelle version
-(après ▶ dans Android Studio). Durée : environ 15 minutes pour le noyau.
+Catalogue des vérifications à faire sur le Samsung S21, numérotées.
+Ce n'est pas un rituel : l'usage quotidien de l'appli repère la plupart des bugs.
 
-Cocher au fur et à mesure. Si un point ne se passe pas comme écrit, noter
-le numéro du point et ce qui s'est passé à la place, puis le signaler à Claude.
+- **Toujours**, avant d'installer une nouvelle version : la sauvegarde (point 1).
+- **Quand une mise à jour comporte un risque**, Claude le signale dans la pull request
+  et indique les numéros des points à vérifier (par exemple « 3.4 et 4.3 »).
+- **Le parcours complet** (points 2 à 5, environ 15 minutes) reste possible
+  pour une grosse mise à jour.
+
+Si un point ne se passe pas comme écrit, noter son numéro et ce qui s'est passé
+à la place, puis le signaler à Claude.
 
 Les tâches de test commencent toutes par « Test » pour les reconnaître.
 
 ---
 
-## Noyau (à chaque version)
-
-### 1. Sauvegarde avant tout
+## 1. Sauvegarde, avant chaque installation
 
 - [ ] 1.1 Menu ⋮ › « Exporter mes données » : la fenêtre de partage s'ouvre.
       S'envoyer le fichier `MonMemo-sauvegarde-AAAA-MM-JJ.json` par mail.
 - [ ] 1.2 Le mail est bien arrivé, avec le fichier joint.
+
+## Parcours complet (facultatif)
 
 ### 2. Lancement
 
@@ -88,45 +94,45 @@ Ceci vérifie l'import **et** efface toutes les tâches de test d'un coup.
 
 ---
 
-## Contrôles occasionnels
+## Autres vérifications
 
-Pas à chaque fois : quand la nouvelle version touche ce sujet, ou de temps en temps.
+À faire quand une mise à jour touche le sujet.
 
-### Récap du matin
+### 6. Récap du matin
 
-- [ ] Un matin où au moins une tâche est non honorée avant 9h, à 9h arrive une notification
+- [ ] 6.1 Un matin où au moins une tâche est non honorée avant 9h, à 9h arrive une notification
       « Récap du matin : N tâche(s) non honorée(s) » avec leurs titres.
       L'appui dessus ouvre la liste.
 
-### Notifications, autres cas
+### 7. Notifications, autres cas
 
-- [ ] Appuyer sur le texte d'une notification (pas sur un bouton) ouvre la tâche concernée.
-- [ ] Laisser une notification dans le volet, puis cocher la tâche depuis l'appli :
+- [ ] 7.1 Appuyer sur le texte d'une notification (pas sur un bouton) ouvre la tâche concernée.
+- [ ] 7.2 Laisser une notification dans le volet, puis cocher la tâche depuis l'appli :
       la notification disparaît du volet.
-- [ ] Reporter depuis l'appli à une date choisie (« Reporter » › « Ou choisir ») :
+- [ ] 7.3 Reporter depuis l'appli à une date choisie (« Reporter » › « Ou choisir ») :
       la tâche passe dans « À venir » à la date choisie.
-- [ ] Les autres répétitions s'affichent correctement dans le résumé avant d'enregistrer :
+- [ ] 7.4 Les autres répétitions s'affichent correctement dans le résumé avant d'enregistrer :
       « Chaque semaine », « Toutes les X semaines », « Chaque mois, même date »,
       « Chaque mois, le N-ième jour ».
-- [ ] Après un redémarrage du téléphone, un rappel programmé arrive quand même.
+- [ ] 7.5 Après un redémarrage du téléphone, un rappel programmé arrive quand même.
 
-### Bandeaux d'autorisation
+### 8. Bandeaux d'autorisation
 
-- [ ] Désactiver les notifications de MonMémo dans Paramètres › Applications › MonMémo ›
+- [ ] 8.1 Désactiver les notifications de MonMémo dans Paramètres › Applications › MonMémo ›
       Notifications, revenir dans l'appli : le bandeau « Notifications désactivées » apparaît.
       Les réactiver dans les Paramètres, revenir : le bandeau disparaît.
-- [ ] Si le bandeau « Alarmes exactes désactivées » apparaît, « Ouvrir le réglage » mène
+- [ ] 8.2 Si le bandeau « Alarmes exactes désactivées » apparaît, « Ouvrir le réglage » mène
       au bon réglage ; après l'avoir activé et être revenue, le bandeau disparaît.
 
-### Affichage
+### 9. Affichage
 
-- [ ] En mode sombre du téléphone, tout reste lisible.
-- [ ] Aucune couleur rouge ou orange nulle part.
-- [ ] Le bouton retour du téléphone : depuis une tâche ouverte, il ramène à la liste ;
+- [ ] 9.1 En mode sombre du téléphone, tout reste lisible.
+- [ ] 9.2 Aucune couleur rouge ou orange nulle part.
+- [ ] 9.3 Le bouton retour du téléphone : depuis une tâche ouverte, il ramène à la liste ;
       depuis la liste, il met l'appli en arrière-plan.
 
-### Import d'un mauvais fichier
+### 10. Import d'un mauvais fichier
 
-- [ ] Choisir un fichier qui n'est pas une sauvegarde (une photo, par exemple) :
+- [ ] 10.1 Choisir un fichier qui n'est pas une sauvegarde (une photo, par exemple) :
       le message « Ce fichier n'est pas une sauvegarde MonMémo valide » apparaît
       et rien n'est remplacé.

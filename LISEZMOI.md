@@ -33,8 +33,9 @@ npm test
 
 ## Vérifier l'appli sur le téléphone
 
-Après chaque nouvelle version installée, dérouler la check-list [RECETTE.md](RECETTE.md)
-(environ 15 minutes).
+[RECETTE.md](RECETTE.md) liste les vérifications à faire sur le téléphone, numérotées.
+Avant chaque installation : faire un export de sauvegarde. Ensuite, vérifier les points
+que la mise à jour signale comme à risque.
 
 ## Contenu
 
