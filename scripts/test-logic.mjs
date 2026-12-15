@@ -94,4 +94,21 @@ test('identifiants de notification : entiers 32 bits positifs et stables', () =>
   assert.equal(a, b); assert.notEqual(a, c);
   assert.ok(Number.isInteger(a) && a > 0 && a <= 2147483647);
 });
+test('import : sauvegarde valide acceptée, même avec un BOM', () => {
+  const ok = JSON.stringify({ app: 'MonMémo', version: 1, tasks: [{ id: 'a', title: 'Pain', rem: [] }] });
+  assert.equal(MM.parseBackup(ok).tasks.length, 1);
+  assert.equal(MM.parseBackup('\uFEFF' + ok).tasks.length, 1);
+});
+test('import : fichiers invalides refusés', () => {
+  assert.equal(MM.parseBackup('pas du json'), null);
+  assert.equal(MM.parseBackup('{}'), null);
+  assert.equal(MM.parseBackup('null'), null);
+  assert.equal(MM.parseBackup(JSON.stringify({ tasks: [{ id: 1, title: 'x', rem: [] }] })), null);
+});
+test('import : le sélecteur de fichier ne filtre pas par type', () => {
+  const html = readFileSync(new URL('../www/index.html', import.meta.url), 'utf8');
+  const input = html.match(/<input[^>]*id="impFile"[^>]*>/);
+  assert.ok(input, 'champ impFile introuvable');
+  assert.ok(!/\saccept=/.test(input[0]), 'un attribut accept grise les sauvegardes reçues par mail sur Android');
+});
 console.log(`\n${n} tests réussis`);

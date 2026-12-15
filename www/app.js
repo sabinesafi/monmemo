@@ -273,8 +273,8 @@ async function doExport() {
 let pendingImport = null;
 async function readImport(file) {
   try {
-    const o = JSON.parse(await file.text());
-    if (!o || !Array.isArray(o.tasks) || !o.tasks.every(t => t && typeof t.id === 'string' && typeof t.title === 'string' && Array.isArray(t.rem))) throw new Error('format');
+    const o = MM.parseBackup(await file.text());
+    if (!o) throw new Error('format');
     pendingImport = o;
     st.dlg = { k: 'import', count: o.tasks.length, when: o.exportedAt ? 'le ' + fdate(new Date(o.exportedAt).getTime()) : '' };
     paint();
