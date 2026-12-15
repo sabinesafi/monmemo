@@ -31,6 +31,11 @@ puis ▶ (Run) dans Android Studio. Les tâches enregistrées sur le téléphone
 npm test
 ```
 
+## Vérifier l'appli sur le téléphone
+
+Après chaque nouvelle version installée, dérouler la check-list [RECETTE.md](RECETTE.md)
+(environ 15 minutes).
+
 ## Contenu
 
 - `www/index.html` : page et styles
