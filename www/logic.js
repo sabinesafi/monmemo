@@ -141,5 +141,15 @@
     return out;
   }
 
-  root.MM = { H, D, WD, DEFAULT_TIME, pad, mid, iso, hm, at, matches, occAfter, anchorFor, recLabel, norm, status, overAt, nextAt, overdueAt, markDone, postpone, nid, desiredNotifications };
+  // Lit le texte d'un fichier de sauvegarde. Renvoie l'objet si c'est une sauvegarde
+  // MonMémo valide, sinon null. Tolère un BOM en tête (ajouté par certaines applis mail).
+  function parseBackup(text) {
+    let o;
+    try { o = JSON.parse(String(text).replace(/^\uFEFF/, '')); } catch (e) { return null; }
+    if (!o || !Array.isArray(o.tasks)) return null;
+    if (!o.tasks.every(t => t && typeof t.id === 'string' && typeof t.title === 'string' && Array.isArray(t.rem))) return null;
+    return o;
+  }
+
+  root.MM = { H, D, WD, DEFAULT_TIME, pad, mid, iso, hm, at, matches, occAfter, anchorFor, recLabel, norm, status, overAt, nextAt, overdueAt, markDone, postpone, nid, desiredNotifications, parseBackup };
 })(typeof window !== 'undefined' ? window : globalThis);

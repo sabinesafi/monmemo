@@ -86,7 +86,9 @@ textarea{resize:vertical}
 <body>
 <div class="app" id="view"></div>
 <div id="menu"></div><div id="dlg"></div><div id="toast"></div>
-<input type="file" id="impFile" accept=".json,application/json" hidden>
+<!-- Pas d'attribut accept : sur Android, il filtre par type MIME et grise les sauvegardes
+     enregistrées depuis un mail (souvent typées application/octet-stream). Le contenu est vérifié à la lecture. -->
+<input type="file" id="impFile" hidden>
 <script src="lib/capacitor.js"></script>
 <script src="lib/synapse.js"></script>
 <script>window.synapse = window.synapse || window.outsystemsSynapse;</script>
