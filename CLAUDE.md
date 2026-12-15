@@ -34,6 +34,11 @@ notifications directement, on modifie les tâches puis on resynchronise.
 ## Règles
 
 - `npm test` doit passer avant toute pull request.
+- Toute fonctionnalité visible ajoutée ou modifiée met à jour `RECETTE.md`
+  (catalogue numéroté des vérifications sur le téléphone).
+- Chaque PR qui touche l'appli dit à Sabine, en termes simples, quels éléments
+  de l'interface risquent d'avoir un bug et quoi vérifier sur le téléphone, avec
+  les numéros de `RECETTE.md`. S'il n'y a pas de risque, le dire explicitement.
 - Tout bug corrigé ajoute un test qui l'aurait détecté.
 - Toute nouvelle règle métier arrive avec son test.
 - Factoriser à partir de la 3e répétition ; la lisibilité passe avant la concision.
@@ -49,9 +54,11 @@ Sabine relit et fusionne, puis sur son Mac :
 
 1. `git pull`
 2. `npm test`
-3. `npm run android:sync`
-4. Android Studio en ouvrant le dossier `android/` (pas la racine du dépôt),
+3. Avant d'installer : export de sauvegarde (point 1 de `RECETTE.md`).
+4. `npm run android:sync`
+5. Android Studio en ouvrant le dossier `android/` (pas la racine du dépôt),
    puis ▶ sur le Samsung S21.
+6. Vérifier les points de `RECETTE.md` que la PR signale comme à risque.
 
 Quand Sabine doit faire une manipulation technique : en français, une étape à
 la fois, et attendre son retour avant la suivante.

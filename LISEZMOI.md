@@ -31,6 +31,12 @@ puis ▶ (Run) dans Android Studio. Les tâches enregistrées sur le téléphone
 npm test
 ```
 
+## Vérifier l'appli sur le téléphone
+
+[RECETTE.md](RECETTE.md) liste les vérifications à faire sur le téléphone, numérotées.
+Avant chaque installation : faire un export de sauvegarde. Ensuite, vérifier les points
+que la mise à jour signale comme à risque.
+
 ## Contenu
 
 - `www/index.html` : page et styles
