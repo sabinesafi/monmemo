@@ -1,0 +1,60 @@
+# CLAUDE.md — MonMémo
+
+Appli Android personnelle de Sabine : liste de tâches avec rappels. Pas de serveur,
+pas de compte : les données restent sur le téléphone (export/import par fichier JSON).
+Le LISEZMOI.md décrit l'installation ; ce fichier ne donne que les conventions.
+
+## Pile technique (ne pas changer sans accord de Sabine)
+
+- HTML/CSS/JS sans framework ni outil de build, emballé par Capacitor 8.
+  Rester en Capacitor 8 : ne pas passer à Capacitor 9.
+- Installer avec `npm ci`, jamais `npm install`. Pas de npm 12.
+- Java 21. Refuser la mise à jour d'AGP que propose Android Studio.
+- Ne pas lancer `npm audit fix --force` : la faille connue sur `tar`
+  vient de `@capacitor/cli` (outil de développement, pas dans l'appli).
+- Le dossier `android/` n'est pas versionné : il est régénéré par
+  `npm run android:setup` puis mis à jour par `npm run android:sync`.
+
+## Structure
+
+- `www/index.html` : page et styles (variables de couleur dans `:root`).
+- `www/app.js` : interface, stockage (Capacitor Preferences, clé `monmemo`),
+  synchronisation des rappels.
+- `www/logic.js` : logique pure, sans interface ni plugin, exposée dans `MM`.
+  Toute logique testable va ici.
+- `scripts/test-logic.mjs` : tests (Node `assert`), lancés par `npm test`.
+
+## Rappels
+
+Réconciliation : `MM.desiredNotifications(tasks, now)` calcule les notifications
+voulues, `doSync()` dans app.js annule les notifications en trop et programme
+les manquantes. La liste des tâches fait foi : on ne modifie jamais les
+notifications directement, on modifie les tâches puis on resynchronise.
+
+## Règles
+
+- `npm test` doit passer avant toute pull request.
+- Tout bug corrigé ajoute un test qui l'aurait détecté.
+- Toute nouvelle règle métier arrive avec son test.
+- Factoriser à partir de la 3e répétition ; la lisibilité passe avant la concision.
+- Couleurs : bleu-violet pour les actions (`--pri`), violet pour les tâches non
+  honorées (`--late`). Jamais de rouge ni d'orange.
+- Données stockées avec `version: 1`. Tout changement de format exige une
+  migration testée (les sauvegardes existantes doivent rester lisibles).
+
+## Mode de travail
+
+Sabine n'est pas développeuse. Claude fait les modifications par pull request,
+Sabine relit et fusionne, puis sur son Mac :
+
+1. `git pull`
+2. `npm test`
+3. `npm run android:sync`
+4. Android Studio en ouvrant le dossier `android/` (pas la racine du dépôt),
+   puis ▶ sur le Samsung S21.
+
+Quand Sabine doit faire une manipulation technique : en français, une étape à
+la fois, et attendre son retour avant la suivante.
+
+Quand un choix se présente, expliquer les enjeux à Sabine en termes simples
+(ce que chaque option implique, les risques), puis recommander une option.
