@@ -55,3 +55,6 @@ Sabine relit et fusionne, puis sur son Mac :
 
 Quand Sabine doit faire une manipulation technique : en français, une étape à
 la fois, et attendre son retour avant la suivante.
+
+Quand un choix se présente, expliquer les enjeux à Sabine en termes simples
+(ce que chaque option implique, les risques), puis recommander une option.
