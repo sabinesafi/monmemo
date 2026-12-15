@@ -42,3 +42,7 @@ npm test
 ## Versions
 
 Capacitor 8.6.3 · local-notifications 8.3.1 · app 8.1.2 · preferences 8.0.1 · filesystem 8.1.6 · share 8.0.3
+
+## Licence
+
+MonMémo est un logiciel libre, distribué sous licence GNU GPL version 3 ou ultérieure (GPL-3.0-or-later). Le texte complet est dans le fichier LICENSE.
