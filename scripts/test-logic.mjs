@@ -228,6 +228,31 @@ test('anciennes données : il y a un exemple de sauvegarde et de téléphone pou
     assert.ok(fixtures.includes(`telephone-v${k}.json`), `telephone-v${k}.json manquant`);
   }
 });
+test('sauvegarde : le fichier produit se relit à l’import, sans perte', () => {
+  const d = { lists: [{ id: 'ma-liste', name: 'Ma liste' }], tasks: [{ id: 'a', title: 'Notaire', note: '', rem: [{ id: 'r', at: T('2026-12-20T09:00') }] }], nmap: { x: 1 } };
+  const r = MM.parseBackup(JSON.stringify(MM.backupObject(d, T('2026-12-16T12:00'))));
+  assert.equal(r.state, 'ok');
+  assert.deepEqual(r.data.tasks, d.tasks);
+  assert.equal(r.data.exportedAt, new Date(T('2026-12-16T12:00')).toISOString());
+});
+test('copie automatique : un nom de fichier par jour, à la date du téléphone', () => {
+  assert.equal(MM.autoBackupName(T('2026-12-16T00:30')), 'MonMemo-auto-2026-12-16.json');
+  assert.equal(MM.autoBackupName(T('2026-12-16T23:30')), 'MonMemo-auto-2026-12-16.json');
+});
+test('copie automatique : garde les 7 plus récentes, ne touche à aucun autre fichier', () => {
+  const days = Array.from({ length: 10 }, (_, i) => `MonMemo-auto-2026-12-${String(i + 1).padStart(2, '0')}.json`);
+  const others = ['MonMemo-sauvegarde-2026-12-01.json', 'notes.txt', 'MonMemo-auto-2026-12-01.json.bak', 'MonMemo-auto-2026-12-02 (1).json'];
+  const del = MM.autoBackupsToDelete([...others, ...days.slice().reverse()]);
+  assert.equal(MM.AUTO_KEEP, 7);
+  assert.deepEqual(del.sort(), days.slice(0, 3));
+  assert.deepEqual(MM.autoBackupsToDelete(days.slice(0, 7)), []);
+  assert.deepEqual(MM.autoBackupsToDelete(others), []);
+});
+test('copie automatique : liste de la plus récente à la plus ancienne, jour lu dans le nom', () => {
+  const names = ['notes.txt', 'MonMemo-auto-2026-12-14.json', 'MonMemo-auto-2026-12-16.json', 'MonMemo-sauvegarde-2026-12-15.json'];
+  assert.deepEqual(MM.autoBackupList(names), ['MonMemo-auto-2026-12-16.json', 'MonMemo-auto-2026-12-14.json']);
+  assert.equal(MM.autoBackupDay('MonMemo-auto-2026-03-29.json'), T('2026-03-29T00:00'));
+});
 for (const f of fixtures) {
   test(`anciennes données : ${f} reste lisible et donne des rappels`, () => {
     const text = readFileSync(new URL('./fixtures/' + f, import.meta.url), 'utf8');

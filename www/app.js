@@ -23,7 +23,7 @@ const when = t => dayLabel(t) + ' ' + hm(t);
 
 let data = { version: MM.FORMAT_VERSION, lists: [{ id: 'ma-liste', name: 'Ma liste' }], tasks: [], nmap: {} };
 let draft = null, undoSnap = null, toastTimer = null;
-const st = { view: 'home', menu: false, dlg: null, toast: null, notifOff: false, exactOff: false, isBg: false, resumedAt: 0, startedAt: Date.now(), loadFailed: false, loadNewer: false, syncFailed: false, channelFailed: false };
+const st = { view: 'home', menu: false, dlg: null, toast: null, notifOff: false, exactOff: false, isBg: false, resumedAt: 0, startedAt: Date.now(), loadFailed: false, loadNewer: false, syncFailed: false, channelFailed: false, backupWarned: false };
 const byId = id => data.tasks.find(t => t.id === id);
 
 // ---------- Stockage ----------
@@ -56,7 +56,31 @@ async function persist() {
   data.version = MM.FORMAT_VERSION;
   const raw = JSON.stringify(data);
   try { if (Pref) await Pref.set({ key: KEY, value: raw }); else localStorage.setItem(KEY, raw); }
-  catch (e) { toast("Impossible d'enregistrer : " + e.message); }
+  catch (e) { toast("Impossible d'enregistrer : " + e.message); return; }
+  autoBackup();
+}
+
+// ---------- Copie automatique dans le téléphone (Documents/MonMemo) ----------
+// Après chaque enregistrement réussi, la copie du jour est réécrite, puis les copies au-delà
+// des MM.AUTO_KEEP plus récentes sont supprimées. Ces fichiers restent si l'appli est
+// désinstallée, et se relisent avec « Importer une sauvegarde ». Un échec est signalé
+// une fois par lancement de l'appli, au lieu de se taire.
+let backupChain = Promise.resolve();
+function autoBackup() {
+  if (!FS || !native) return backupChain;
+  const t = now(), json = JSON.stringify(MM.backupObject(data, t), null, 1);
+  backupChain = backupChain.then(() => writeAutoBackup(MM.autoBackupName(t), json)).catch(e => {
+    console.error('copie automatique', e);
+    if (!st.backupWarned) { st.backupWarned = true; toast('Copie automatique impossible : ' + (e && e.message)); }
+  });
+  return backupChain;
+}
+async function writeAutoBackup(name, json) {
+  const dir = MM.AUTO_DIR;
+  await FS.writeFile({ path: dir + '/' + name, data: json, directory: 'DOCUMENTS', encoding: 'utf8', recursive: true });
+  const { files } = await FS.readdir({ path: dir, directory: 'DOCUMENTS' });
+  const names = files.map(f => typeof f === 'string' ? f : f.name);
+  for (const old of MM.autoBackupsToDelete(names)) await FS.deleteFile({ path: dir + '/' + old, directory: 'DOCUMENTS' });
 }
 function commit() { data.tasks.forEach(t => MM.norm(t, now())); persist(); scheduleSync(); render(); }
 
@@ -270,6 +294,10 @@ function dlgHtml() {
     <p class="fl">Ou choisir</p><div class="rem" style="grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)"><input type="date" id="pD" value="${iso(at(now(), 1, 9))}" aria-label="Date"><input type="time" id="pT" value="09:00" aria-label="Heure"></div><button class="btn pri" data-act="post-c">Reporter à cette date</button>`;
   if (g.k === 'del') c = `<h3>Supprimer cette tâche ?</h3><p>Ses rappels seront annulés.</p><button class="btn pri" data-act="del-ok">Supprimer</button><button class="btn" data-act="close">Annuler</button>`;
   if (g.k === 'import') c = `<h3>Importer cette sauvegarde ?</h3><p>${g.count} tâche${g.count > 1 ? 's' : ''}, exportée${g.count > 1 ? 's' : ''} ${esc(g.when)}. Elle remplacera toutes tes données actuelles.</p><button class="btn pri" data-act="import-ok">Remplacer mes données</button><button class="btn" data-act="close">Annuler</button>`;
+  if (g.k === 'autos') c = `<h3>Restaurer une copie automatique</h3>
+    ${g.items.length ? `<p class="hint">Chaque copie contient tes tâches telles qu'après la dernière modification de ce jour-là.</p>${g.items.map(autoItemHtml).join('')}` : '<p>Aucune copie automatique trouvée.</p>'}
+    <p class="hint">Après une réinstallation de l'appli, les anciennes copies n'apparaissent plus ici : utilise « Importer une sauvegarde », puis va dans Documents › MonMemo.</p>
+    <button class="btn" data-act="import">Importer une sauvegarde</button><button class="btn" data-act="close">Annuler</button>`;
   return `<div class="veil" data-act="veil"><div class="sheet" role="dialog" aria-modal="true">${c}</div></div>`;
 }
 
@@ -278,7 +306,7 @@ function toast(msg, undo) { st.toast = { msg, undo }; clearTimeout(toastTimer); 
 function paint() {
   const q = id => document.getElementById(id);
   q('dlg').innerHTML = dlgHtml();
-  q('menu').innerHTML = st.menu ? `<div class="menu"><button data-act="done-view">Tâches faites (${data.tasks.filter(t => t.done).length})</button><button data-act="export">Exporter mes données</button><button data-act="import">Importer une sauvegarde</button></div>` : '';
+  q('menu').innerHTML = st.menu ? `<div class="menu"><button data-act="done-view">Tâches faites (${data.tasks.filter(t => t.done).length})</button><button data-act="export">Exporter mes données</button><button data-act="import">Importer une sauvegarde</button><button data-act="autos">Restaurer une copie automatique</button></div>` : '';
   q('toast').innerHTML = st.toast ? `<div class="ts"><span>${esc(st.toast.msg)}</span>${st.toast.undo ? '<button data-act="undo">Annuler</button>' : ''}</div>` : '';
 }
 function render() {
@@ -289,8 +317,7 @@ function render() {
 
 // ---------- Export / import ----------
 async function doExport() {
-  const obj = { app: 'MonMémo', version: MM.FORMAT_VERSION, exportedAt: new Date().toISOString(), lists: data.lists, tasks: data.tasks };
-  const json = JSON.stringify(obj, null, 1);
+  const json = JSON.stringify(MM.backupObject(data, now()), null, 1);
   const name = `MonMemo-sauvegarde-${iso(now())}.json`;
   if (!FS || !Share || !native) { toast("L'export fonctionne dans l'app installée."); return; }
   try {
@@ -303,12 +330,45 @@ async function readImport(file) {
   let text;
   try { text = await file.text(); }
   catch (e) { toast('Impossible de lire ce fichier : ' + (e && e.message)); return; }
+  offerImport(text);
+}
+// Propose de remplacer les données par le contenu d'une sauvegarde (fichier choisi ou copie automatique).
+function offerImport(text) {
   const r = MM.parseBackup(text);
   if (r.state === 'newer') { toast("Cette sauvegarde vient d'une version plus récente de MonMémo. Installe d'abord la dernière version de l'appli."); return; }
   if (r.state !== 'ok') { toast("Ce fichier n'est pas une sauvegarde MonMémo valide."); return; }
   const o = pendingImport = r.data;
   st.dlg = { k: 'import', count: o.tasks.length, when: o.exportedAt ? 'le ' + fdate(new Date(o.exportedAt).getTime()) : '' };
   paint();
+}
+
+// Liste des copies automatiques de Documents/MonMemo, pour en restaurer une sans chercher le dossier.
+// Après une réinstallation de l'appli, Android ne lui montre plus les fichiers écrits avant :
+// la liste est alors vide, et la fenêtre indique où les trouver avec « Importer une sauvegarde ».
+const readAuto = async name => (await FS.readFile({ path: MM.AUTO_DIR + '/' + name, directory: 'DOCUMENTS', encoding: 'utf8' })).data;
+async function showAutoBackups() {
+  if (!FS || !native) { toast("La restauration fonctionne dans l'app installée."); return; }
+  const items = [];
+  let names = [];
+  try { names = (await FS.readdir({ path: MM.AUTO_DIR, directory: 'DOCUMENTS' })).files.map(f => typeof f === 'string' ? f : f.name); }
+  catch (e) { console.error('liste des copies', e); } // dossier absent : liste vide
+  for (const name of MM.autoBackupList(names)) {
+    let r;
+    try { r = MM.parseBackup(await readAuto(name)); } catch (e) { r = { state: 'bad' }; }
+    items.push({ name, day: MM.autoBackupDay(name), state: r.state, count: r.state === 'ok' ? r.data.tasks.length : 0 });
+  }
+  st.dlg = { k: 'autos', items };
+  paint();
+}
+async function pickAutoBackup(name) {
+  let text;
+  try { text = await readAuto(name); }
+  catch (e) { toast('Impossible de lire cette copie : ' + (e && e.message)); return; }
+  offerImport(text);
+}
+function autoItemHtml(i) {
+  const what = i.state === 'ok' ? `${i.count} tâche${i.count > 1 ? 's' : ''}` : i.state === 'newer' ? 'version plus récente' : 'illisible';
+  return `<button class="btn" data-act="auto-pick" data-v="${esc(i.name)}"${i.state === 'ok' ? '' : ' disabled'}>${esc(dayLabel(i.day))} · ${what}</button>`;
 }
 
 // ---------- Événements ----------
@@ -344,7 +404,9 @@ document.addEventListener('click', e => {
     case 'del-ok': snap(); data.tasks = data.tasks.filter(x => x.id !== st.dlg.id); st.dlg = null; st.view = 'home'; toast('Tâche supprimée.', true); return commit();
     case 'close': case 'veil': st.dlg = null; pendingImport = null; return paint();
     case 'export': st.menu = false; paint(); return doExport();
-    case 'import': st.menu = false; paint(); { const f = document.getElementById('impFile'); f.value = ''; f.click(); } return;
+    case 'autos': st.menu = false; paint(); return showAutoBackups();
+    case 'auto-pick': return pickAutoBackup(b.dataset.v);
+    case 'import': st.menu = false; st.dlg = null; paint(); { const f = document.getElementById('impFile'); f.value = ''; f.click(); } return;
     case 'import-ok':
       if (pendingImport) { st.loadFailed = st.loadNewer = false; snap(); data.tasks = pendingImport.tasks; data.lists = pendingImport.lists || data.lists; pendingImport = null; }
       st.dlg = null; st.view = 'home'; toast('Sauvegarde importée.', true); return commit();
