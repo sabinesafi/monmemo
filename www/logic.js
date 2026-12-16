@@ -141,6 +141,44 @@
     return out;
   }
 
+  // Réconciliation : compare les notifications voulues (want) avec celles déjà programmées
+  // dans le téléphone (pending). Renvoie les identifiants à annuler et les notifications à ajouter.
+  // Une notification programmée dont l'heure est passée n'est pas annulée : elle est en train d'arriver.
+  // Une notification sans extra.at ne vient pas de cette version de l'appli : on n'y touche pas.
+  function syncPlan(want, pending, now) {
+    const wantIds = new Set(want.map(w => w.id)), pendIds = new Set(pending.map(p => p.id));
+    return {
+      cancel: pending.filter(p => !wantIds.has(p.id) && p.extra && p.extra.at > now).map(p => p.id),
+      add: want.filter(w => !pendIds.has(w.id)),
+    };
+  }
+
+  // Notifications affichées dans le volet à retirer : celles d'une tâche supprimée, faite,
+  // ou qui n'est plus en retard (reportée). nmap : identifiant de notification → identifiant de tâche.
+  // Une notification inconnue de nmap (le récap du matin, par exemple) reste affichée.
+  function deliveredToRemove(delivered, tasks, nmap, now) {
+    const ids = [];
+    for (const n of delivered) {
+      const tid = nmap[n.id]; if (!tid) continue;
+      const t = tasks.find(x => x.id === tid);
+      if (!t || t.done || status(t, now) !== 'over') ids.push(n.id);
+    }
+    return ids;
+  }
+
+  // Notification voulue → ce qu'attend le plugin de notifications du téléphone.
+  // Seuls les rappels de tâche ont les boutons Fait / +1h / Demain (actionTypeId), pas le récap.
+  function toNative(w, channelId) {
+    return {
+      id: w.id, title: w.title, body: w.body || undefined,
+      largeBody: w.kind === 't' && w.body ? w.body : undefined,
+      inboxList: w.inboxList, summaryText: w.summaryText,
+      channelId, actionTypeId: w.kind === 't' ? 'rappel' : undefined,
+      extra: { k: w.kind, taskId: w.taskId, at: w.at },
+      schedule: { at: new Date(w.at), allowWhileIdle: true },
+    };
+  }
+
   // Lit le texte d'un fichier de sauvegarde. Renvoie l'objet si c'est une sauvegarde
   // MonMémo valide, sinon null. Tolère un BOM en tête (ajouté par certaines applis mail).
   function parseBackup(text) {
@@ -165,5 +203,5 @@
     return isValidData(o) ? { state: 'ok', data: o } : { state: 'bad' };
   }
 
-  root.MM = { H, D, WD, DEFAULT_TIME, pad, mid, iso, hm, at, matches, occAfter, anchorFor, recLabel, norm, status, overAt, nextAt, overdueAt, markDone, postpone, nid, desiredNotifications, parseBackup, isValidData, readStored };
+  root.MM = { H, D, WD, DEFAULT_TIME, pad, mid, iso, hm, at, matches, occAfter, anchorFor, recLabel, norm, status, overAt, nextAt, overdueAt, markDone, postpone, nid, desiredNotifications, syncPlan, deliveredToRemove, toNative, parseBackup, isValidData, readStored };
 })(typeof window !== 'undefined' ? window : globalThis);
