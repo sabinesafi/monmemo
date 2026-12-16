@@ -211,8 +211,9 @@ automatiquement quand l'appli est réinstallée, ou sur un nouveau téléphone.
 - [ ] 16.3 Appuyer sur « 17h » puis sur un autre jour : le résumé change à chaque appui.
 - [ ] 16.4 « Autre heure… » ouvre l'horloge du téléphone ; choisir 10:30 :
       le bouton affiche « 10h30 » et le résumé « à 10h30 ».
-- [ ] 16.5 « Autre jour… » ouvre le calendrier ; choisir une date dans un mois :
-      le bouton affiche cette date et le résumé aussi.
+- [ ] 16.5 « Autre jour… » ouvre le calendrier ; choisir une date dans un mois et valider :
+      l'horloge s'ouvre aussitôt. Choisir 18:45 et valider : le bouton du jour affiche la date,
+      celui de l'heure « 18h45 », et le résumé dit les deux.
 - [ ] 16.6 « + Ajouter un autre rappel » : le premier rappel se replie en une ligne
       sur fond violet clair (« Rappel 1 : … · Modifier »), et un rappel 2 s'ouvre sur Demain 9h.
       Toucher la ligne du rappel 1 la rouvre, et le rappel 2 se replie.

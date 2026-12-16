@@ -257,7 +257,12 @@ function harvest() {
   if (g('fTitle')) d.title = g('fTitle').value;
   if (g('fNote')) d.note = g('fNote').value;
   // Calendrier et horloge (« Autre jour… », « Autre heure… ») : une valeur vide ne change rien.
-  d.rems.forEach(x => { const dd = g('rd-' + x.id), tt = g('rt-' + x.id); if (dd && dd.value) x.date = dd.value; if (tt && tt.value) x.time = tt.value; });
+  // « Autre jour… » donne la date et l'heure (« AAAA-MM-JJTHH:MM ») : Android enchaîne le calendrier puis l'horloge.
+  d.rems.forEach(x => {
+    const dd = g('rd-' + x.id), tt = g('rt-' + x.id);
+    if (dd && dd.value) { x.date = dd.value.slice(0, 10); if (dd.value.length >= 16) x.time = dd.value.slice(11, 16); }
+    if (tt && tt.value) x.time = tt.value;
+  });
   if (g('rType')) r.type = g('rType').value;
   if (g('rWd')) r.wd = +g('rWd').value;
   if (g('rN')) r.n = Math.min(8, Math.max(2, +g('rN').value || 2));
@@ -297,7 +302,7 @@ function remHtml(x, i, count) {
   const pill = (on, act, v, label, sub) => `<button class="pill${on ? ' on' : ''}" data-act="${act}" data-id="${x.id}" data-v="${v}" aria-pressed="${on}">${label}${sub ? `<small>${sub}</small>` : ''}</button>`;
   // « Autre jour… » / « Autre heure… » : le calendrier ou l'horloge d'Android, posé (invisible) sur le bouton.
   const picker = (on, type, id, value, label, sub) => `<label class="pill${on ? ' on' : ''}">${label}${sub ? `<small>${sub}</small>` : ''}<input type="${type}" id="${id}" value="${value}" aria-label="${label}"></label>`;
-  return `<p class="fl">${count > 1 ? name + ' · ' : ''}Jour</p><div class="days">${days.map(c => pill(c.date === x.date, 'rem-day', c.date, c.label, c.sub)).join('')}${picker(otherDay, 'date', 'rd-' + x.id, x.date, 'Autre jour…', otherDay ? fdate(new Date(x.date + 'T12:00').getTime()) : 'calendrier')}</div>
+  return `<p class="fl">${count > 1 ? name + ' · ' : ''}Jour</p><div class="days">${days.map(c => pill(c.date === x.date, 'rem-day', c.date, c.label, c.sub)).join('')}${picker(otherDay, 'datetime-local', 'rd-' + x.id, x.date + 'T' + (x.time || MM.DEFAULT_TIME), 'Autre jour…', otherDay ? fdate(new Date(x.date + 'T12:00').getTime()) : 'calendrier')}</div>
     <p class="fl">Heure</p><div class="hours">${MM.QUICK_TIMES.map(h => pill(h === x.time, 'rem-time', h, MM.timeLabel(h, true))).join('')}${picker(otherTime, 'time', 'rt-' + x.id, x.time, otherTime ? MM.timeLabel(x.time, true) : 'Autre heure…', otherTime ? 'autre heure' : '')}</div>
     <div class="prev remsum"><span>${name} : <b>${sum}</b></span>${del}</div>`;
 }

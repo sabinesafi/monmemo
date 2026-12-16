@@ -338,12 +338,14 @@ await test('rappel : « Autre heure… » et « Autre jour… » prennent la val
   const [id] = remIds(app.html());
   app.el('rt-' + id).value = '10:30';
   await app.change('rt-' + id);
-  app.el('rd-' + id).value = isoDay(20);
-  await app.change('rd-' + id);
   assert.ok(app.html().includes('à 10h30'), 'résumé mis à jour');
   assert.ok(app.html().includes('<label class="pill on">10h30'), 'l’heure choisie remplace « Autre heure… »');
+  // « Autre jour… » : calendrier puis horloge, la date et l'heure arrivent ensemble
+  app.el('rt-' + id).value = '';
+  app.el('rd-' + id).value = isoDay(20) + 'T18:45';
+  await app.change('rd-' + id);
   await app.press('save');
-  assert.deepEqual(savedTask(app).rem.map(r => r.at), [dayAt(20, 10, 30)]);
+  assert.deepEqual(savedTask(app).rem.map(r => r.at), [dayAt(20, 18, 45)]);
 });
 await test('rappel : un calendrier laissé vide ne remplace pas le jour choisi', async () => {
   const app = await startApp();
