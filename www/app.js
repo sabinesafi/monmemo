@@ -9,6 +9,7 @@ const FS = window.capacitorFilesystemPluginCapacitor && window.capacitorFilesyst
 const Share = window.capacitorShare && window.capacitorShare.Share;
 const native = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const KEY = 'monmemo';
+const KEY_BAD = 'monmemo-illisible'; // copie des données illisibles, gardée à part
 const CHANNEL = 'rappels';
 
 const now = () => Date.now();
@@ -21,18 +22,29 @@ const when = t => dayLabel(t) + ' ' + hm(t);
 
 let data = { version: 1, lists: [{ id: 'ma-liste', name: 'Ma liste' }], tasks: [], nmap: {} };
 let draft = null, undoSnap = null, toastTimer = null;
-const st = { view: 'home', menu: false, dlg: null, toast: null, notifOff: false, exactOff: false, isBg: false, resumedAt: 0, startedAt: Date.now() };
+const st = { view: 'home', menu: false, dlg: null, toast: null, notifOff: false, exactOff: false, isBg: false, resumedAt: 0, startedAt: Date.now(), loadFailed: false };
 const byId = id => data.tasks.find(t => t.id === id);
 
 // ---------- Stockage ----------
+// Si les données n'ont pas pu être lues, l'appli n'écrit plus rien et ne touche pas aux
+// rappels (st.loadFailed), jusqu'à un import de sauvegarde : rien n'est perdu.
 async function load() {
-  try {
-    const raw = Pref ? (await Pref.get({ key: KEY })).value : localStorage.getItem(KEY);
-    if (raw) { const o = JSON.parse(raw); if (o && Array.isArray(o.tasks)) data = Object.assign(data, o); }
-  } catch (e) { console.error('Lecture impossible', e); }
+  let raw;
+  try { raw = Pref ? (await Pref.get({ key: KEY })).value : localStorage.getItem(KEY); }
+  catch (e) { console.error('Lecture impossible', e); st.loadFailed = true; }
+  if (!st.loadFailed) {
+    const r = MM.readStored(raw);
+    if (r.state === 'ok') data = Object.assign(data, r.data);
+    if (r.state === 'bad') { st.loadFailed = true; await keepBadCopy(raw); }
+  }
   data.nmap = data.nmap || {};
 }
+async function keepBadCopy(raw) {
+  try { if (Pref) await Pref.set({ key: KEY_BAD, value: raw }); else localStorage.setItem(KEY_BAD, raw); }
+  catch (e) { console.error('Copie impossible', e); }
+}
 async function persist() {
+  if (st.loadFailed) { toast("Non enregistré : tes tâches n'ont pas pu être lues au démarrage."); return; }
   const raw = JSON.stringify(data);
   try { if (Pref) await Pref.set({ key: KEY, value: raw }); else localStorage.setItem(KEY, raw); }
   catch (e) { toast("Impossible d'enregistrer : " + e.message); }
@@ -43,7 +55,7 @@ function commit() { data.tasks.forEach(t => MM.norm(t, now())); persist(); sched
 let syncChain = Promise.resolve();
 function scheduleSync() { syncChain = syncChain.then(doSync).catch(e => console.error('sync', e)); return syncChain; }
 async function doSync() {
-  if (!LN) return;
+  if (!LN || st.loadFailed) return;
   const t0 = now();
   data.tasks.forEach(t => MM.norm(t, t0));
   const want = MM.desiredNotifications(data.tasks, t0);
@@ -152,7 +164,8 @@ function homeHtml() {
   for (const t of up) { const l = dayLabel(MM.nextAt(t, t0)); if (l !== last) { days += `${last ? '</ul>' : ''}<p class="day">${l}</p><ul>`; last = l; } days += row(t, 'up'); }
   if (last) days += '</ul>';
   const head = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).format(t0);
-  const banners = (st.notifOff ? `<div class="banner"><span><b>Notifications désactivées.</b> Tu ne recevras pas tes rappels. Active-les dans Paramètres › Applications › MonMémo › Notifications.</span><button class="btn" data-act="perm-notif">Autoriser</button></div>` : '')
+  const banners = (st.loadFailed ? `<div class="banner"><span><b>Tes tâches n'ont pas pu être lues.</b> Rien n'a été effacé et tes rappels restent programmés. Ferme complètement l'appli et rouvre-la. Si ce message revient, importe ta dernière sauvegarde (menu ⋮).</span></div>` : '')
+    + (st.notifOff ? `<div class="banner"><span><b>Notifications désactivées.</b> Tu ne recevras pas tes rappels. Active-les dans Paramètres › Applications › MonMémo › Notifications.</span><button class="btn" data-act="perm-notif">Autoriser</button></div>` : '')
     + (st.exactOff ? `<div class="banner"><span><b>Alarmes exactes désactivées.</b> Tes rappels risquent d'arriver en retard.</span><button class="btn" data-act="perm-exact">Ouvrir le réglage</button></div>` : '');
   const body = open.length ? `<h2 class="sh late">Non honorées <span class="n">${over.length}</span></h2>${over.length ? `<ul>${over.map(t => row(t, 'over')).join('')}</ul>` : '<p class="empty">Rien en retard.</p>'}
   <h2 class="sh">Sans rappel <span class="n">${none.length}</span></h2>${none.length ? `<ul>${none.map(t => row(t, 'none')).join('')}</ul>` : '<p class="empty">Aucune tâche sans rappel.</p>'}
@@ -316,7 +329,7 @@ document.addEventListener('click', e => {
     case 'export': st.menu = false; paint(); return doExport();
     case 'import': st.menu = false; paint(); { const f = document.getElementById('impFile'); f.value = ''; f.click(); } return;
     case 'import-ok':
-      if (pendingImport) { snap(); data.tasks = pendingImport.tasks; data.lists = pendingImport.lists || data.lists; pendingImport = null; }
+      if (pendingImport) { st.loadFailed = false; snap(); data.tasks = pendingImport.tasks; data.lists = pendingImport.lists || data.lists; pendingImport = null; }
       st.dlg = null; st.view = 'home'; toast('Sauvegarde importée.', true); return commit();
     case 'perm-notif': return checkPerms(true);
     case 'perm-exact': return LN && LN.changeExactNotificationSetting().then(() => checkPerms(false)).catch(() => {});

@@ -146,10 +146,24 @@
   function parseBackup(text) {
     let o;
     try { o = JSON.parse(String(text).replace(/^\uFEFF/, '')); } catch (e) { return null; }
-    if (!o || !Array.isArray(o.tasks)) return null;
-    if (!o.tasks.every(t => t && typeof t.id === 'string' && typeof t.title === 'string' && Array.isArray(t.rem))) return null;
-    return o;
+    return isValidData(o) ? o : null;
+  }
+  // Le contenu a-t-il la forme des données MonMémo (sauvegarde ou stockage du téléphone) ?
+  function isValidData(o) {
+    return !!o && Array.isArray(o.tasks)
+      && o.tasks.every(t => t && typeof t.id === 'string' && typeof t.title === 'string' && Array.isArray(t.rem));
   }
 
-  root.MM = { H, D, WD, DEFAULT_TIME, pad, mid, iso, hm, at, matches, occAfter, anchorFor, recLabel, norm, status, overAt, nextAt, overdueAt, markDone, postpone, nid, desiredNotifications, parseBackup };
+  // Lit le texte enregistré dans le téléphone au démarrage.
+  // 'empty' : rien d'enregistré (première utilisation) ; 'ok' : données lisibles ;
+  // 'bad' : il y a quelque chose mais c'est illisible. Dans ce cas l'appli ne doit
+  // surtout pas repartir de zéro et réécrire par-dessus.
+  function readStored(raw) {
+    if (raw == null || raw === '') return { state: 'empty' };
+    let o;
+    try { o = JSON.parse(raw); } catch (e) { return { state: 'bad' }; }
+    return isValidData(o) ? { state: 'ok', data: o } : { state: 'bad' };
+  }
+
+  root.MM = { H, D, WD, DEFAULT_TIME, pad, mid, iso, hm, at, matches, occAfter, anchorFor, recLabel, norm, status, overAt, nextAt, overdueAt, markDone, postpone, nid, desiredNotifications, parseBackup, isValidData, readStored };
 })(typeof window !== 'undefined' ? window : globalThis);

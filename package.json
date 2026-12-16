@@ -8,7 +8,7 @@
     "android:setup": "npx cap add android && node scripts/setup-android.mjs && npx cap sync android",
     "android:sync": "node scripts/copy-libs.mjs && node scripts/setup-android.mjs && npx cap sync android",
     "android:open": "npx cap open android",
-    "test": "node scripts/test-logic.mjs"
+    "test": "node scripts/test-logic.mjs && node scripts/test-app.mjs"
   },
   "dependencies": {
     "@capacitor/android": "8.6.3",

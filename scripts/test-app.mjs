@@ -1,0 +1,101 @@
+// Tests de www/app.js au démarrage, avec un faux téléphone (faux plugins Capacitor,
+// fausse page). Vérifie ce que l'appli écrit et programme, sans interface réelle.
+// Lancé par npm test, après test-logic.mjs.
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+import assert from 'node:assert/strict';
+
+process.env.TZ = 'Europe/Paris';
+const src = f => readFileSync(new URL('../www/' + f, import.meta.url), 'utf8');
+const tick = () => new Promise(r => setTimeout(r, 20));
+
+// Démarre l'appli sur un faux téléphone. stored : texte enregistré sous la clé « monmemo »
+// (null = première utilisation). getFails : la lecture du stockage échoue.
+async function startApp({ stored = null, getFails = false, pending = [] } = {}) {
+  const log = { set: [], cancel: [], schedule: [] };
+  const store = new Map(stored == null ? [] : [['monmemo', stored]]);
+  const Preferences = {
+    async get({ key }) { if (getFails) throw new Error('lecture'); return { value: store.has(key) ? store.get(key) : null }; },
+    async set({ key, value }) { log.set.push(key); store.set(key, value); },
+  };
+  const LocalNotifications = {
+    async getPending() { return { notifications: pending }; },
+    async cancel({ notifications }) { log.cancel.push(...notifications); },
+    async schedule({ notifications }) { log.schedule.push(...notifications); return {}; },
+    async getDeliveredNotifications() { return { notifications: [] }; },
+    async removeDeliveredNotificationsById() {},
+    async checkPermissions() { return { display: 'granted' }; },
+    async requestPermissions() { return { display: 'granted' }; },
+    async checkExactNotificationSetting() { return { exact_alarm: 'granted' }; },
+    async createChannel() {}, async registerActionTypes() {}, addListener() {},
+  };
+  const App = { addListener() {}, async minimizeApp() {} };
+  const els = new Map();
+  const handlers = {};
+  const el = id => { if (!els.has(id)) els.set(id, { id, innerHTML: '', value: '', focus() {}, click() {} }); return els.get(id); };
+  const ctx = {
+    Math, Date, Intl, String, Number, Array, Object, JSON, Set, Map, Promise, Error, RegExp,
+    console: { log() {}, warn() {}, error() {} },
+    setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0,
+    Capacitor: { isNativePlatform: () => true },
+    capacitorPreferences: { Preferences },
+    capacitorLocalNotifications: { LocalNotifications },
+    capacitorApp: { App },
+    document: { getElementById: el, addEventListener(type, fn) { handlers[type] = fn; } },
+  };
+  ctx.window = ctx.globalThis = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(src('logic.js'), ctx);
+  vm.runInContext(src('app.js'), ctx);
+  for (let i = 0; i < 5; i++) await tick();
+  // Simule le choix d'un fichier de sauvegarde puis « Remplacer mes données ».
+  async function importBackup(text) {
+    await handlers.change({ target: { id: 'impFile', files: [{ text: async () => text }] } });
+    const button = { dataset: { act: 'import-ok' }, closest: () => null };
+    handlers.click({ target: { closest: () => button } });
+    for (let i = 0; i < 5; i++) await tick();
+  }
+  return { log, store, importBackup, html: () => el('view').innerHTML + el('toast').innerHTML };
+}
+
+let n = 0;
+const test = async (name, fn) => { await fn(); n++; console.log('ok -', name); };
+
+const pendingReminder = { id: 42, title: 'Dentiste', extra: { k: 't', taskId: 'a', at: Date.now() + 864e5 } };
+
+await test('démarrage normal : les tâches enregistrées sont lues et affichées', async () => {
+  const saved = JSON.stringify({ version: 1, tasks: [{ id: 'a', title: 'Dentiste', done: false, rem: [{ id: 'r', at: Date.now() + 864e5 }], rec: null }] });
+  const app = await startApp({ stored: saved });
+  assert.ok(app.html().includes('Dentiste'));
+});
+await test('données illisibles au démarrage : rien n’est écrasé ni annulé', async () => {
+  const corrupt = '{"version":1,"tasks":[{"id":"a","title":"Dent';
+  const app = await startApp({ stored: corrupt, pending: [pendingReminder] });
+  assert.equal(app.store.get('monmemo'), corrupt, 'les données d’origine doivent rester intactes');
+  assert.deepEqual(app.log.cancel, [], 'aucun rappel ne doit être annulé');
+  assert.ok(app.html().includes("n'ont pas pu être lues"), 'un message doit le dire');
+});
+await test('données illisibles : une copie est gardée à part', async () => {
+  const corrupt = 'pas du json';
+  const app = await startApp({ stored: corrupt });
+  assert.equal(app.store.get('monmemo-illisible'), corrupt);
+});
+await test('lecture du stockage en échec : rien n’est écrasé ni annulé', async () => {
+  const app = await startApp({ stored: '{"version":1,"tasks":[]}', getFails: true, pending: [pendingReminder] });
+  assert.deepEqual(app.log.set, []);
+  assert.deepEqual(app.log.cancel, []);
+});
+await test('données illisibles : l’import d’une sauvegarde remet tout en marche', async () => {
+  const app = await startApp({ stored: 'pas du json' });
+  await app.importBackup(JSON.stringify({ app: 'MonMémo', version: 1, tasks: [{ id: 'b', title: 'Pain', done: false, rem: [{ id: 'r', at: Date.now() + 864e5 }], rec: null }] }));
+  assert.equal(JSON.parse(app.store.get('monmemo')).tasks[0].title, 'Pain');
+  assert.equal(app.log.schedule.filter(x => x.extra.k === 't').length, 1, 'le rappel de la sauvegarde est programmé');
+  assert.ok(!app.html().includes("n'ont pas pu être lues"));
+});
+await test('première utilisation : l’appli démarre vide et enregistre normalement', async () => {
+  const app = await startApp({ stored: null });
+  assert.ok(app.log.set.includes('monmemo'));
+  assert.ok(!app.html().includes("n'ont pas pu être lues"));
+});
+
+console.log(`\n${n} tests réussis`);
