@@ -69,18 +69,32 @@ let backupChain = Promise.resolve();
 function autoBackup() {
   if (!FS || !native) return backupChain;
   const t = now(), json = JSON.stringify(MM.backupObject(data, t), null, 1);
-  backupChain = backupChain.then(() => writeAutoBackup(MM.autoBackupName(t), json)).catch(e => {
+  backupChain = backupChain.then(() => writeAutoBackup(t, json)).catch(e => {
     console.error('copie automatique', e);
-    if (!st.backupWarned) { st.backupWarned = true; toast('Copie automatique impossible : ' + (e && e.message)); }
+    if (!st.backupWarned) { st.backupWarned = true; toast("La copie automatique n'a pas pu être faite. Tes tâches sont bien enregistrées dans l'appli."); }
   });
   return backupChain;
 }
-async function writeAutoBackup(name, json) {
+// Écrit la copie du jour. Si le fichier est refusé (créé par une installation précédente
+// de l'appli), essaie le numéro suivant. Les copies anciennes que l'appli n'a pas le droit
+// de supprimer (même cause) sont laissées en place, sans erreur.
+async function writeAutoBackup(t, json) {
   const dir = MM.AUTO_DIR;
-  await FS.writeFile({ path: dir + '/' + name, data: json, directory: 'DOCUMENTS', encoding: 'utf8', recursive: true });
-  const { files } = await FS.readdir({ path: dir, directory: 'DOCUMENTS' });
-  const names = files.map(f => typeof f === 'string' ? f : f.name);
-  for (const old of MM.autoBackupsToDelete(names)) await FS.deleteFile({ path: dir + '/' + old, directory: 'DOCUMENTS' });
+  let err;
+  for (let n = 1; n <= 5; n++) {
+    try {
+      await FS.writeFile({ path: dir + '/' + MM.autoBackupName(t, n), data: json, directory: 'DOCUMENTS', encoding: 'utf8', recursive: true });
+      err = null; break;
+    } catch (e) { err = e; }
+  }
+  if (err) throw err;
+  let names = [];
+  try { names = (await FS.readdir({ path: dir, directory: 'DOCUMENTS' })).files.map(f => typeof f === 'string' ? f : f.name); }
+  catch (e) { console.error('liste des copies', e); return; }
+  for (const old of MM.autoBackupsToDelete(names)) {
+    try { await FS.deleteFile({ path: dir + '/' + old, directory: 'DOCUMENTS' }); }
+    catch (e) { console.error('copie non supprimée', old, e); }
+  }
 }
 function commit() { data.tasks.forEach(t => MM.norm(t, now())); persist(); scheduleSync(); render(); }
 

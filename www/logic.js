@@ -245,12 +245,15 @@
   // chaque changement de la journée. On garde les AUTO_KEEP plus récents (jours avec changement).
   const AUTO_DIR = 'MonMemo';
   const AUTO_KEEP = 7;
-  const AUTO_NAME = /^MonMemo-auto-\d{4}-\d{2}-\d{2}\.json$/;
-  const autoBackupName = t => `MonMemo-auto-${iso(t)}.json`;
-  // Parmi les noms de fichiers du dossier, les copies automatiques, de la plus récente à la plus ancienne.
-  // Tout autre fichier (export, fichier de Sabine…) est ignoré.
+  // Après une réinstallation de l'appli, Android lui interdit de réécrire le fichier du jour
+  // créé par l'installation précédente : elle écrit alors à côté, sous le numéro 2 (puis 3…).
+  const AUTO_NAME = /^MonMemo-auto-(\d{4}-\d{2}-\d{2})(?:-(\d+))?\.json$/;
+  const autoBackupName = (t, n = 1) => `MonMemo-auto-${iso(t)}${n > 1 ? '-' + n : ''}.json`;
+  // Parmi les noms de fichiers du dossier, les copies automatiques, de la plus récente à la plus ancienne
+  // (même jour : le numéro le plus grand d'abord). Tout autre fichier (export, fichier de Sabine…) est ignoré.
   function autoBackupList(names) {
-    return names.filter(x => AUTO_NAME.test(x)).sort().reverse();
+    const key = x => { const m = x.match(AUTO_NAME); return m[1] + '-' + String(m[2] || 1).padStart(4, '0'); };
+    return names.filter(x => AUTO_NAME.test(x)).sort((a, b) => key(b) < key(a) ? -1 : key(b) > key(a) ? 1 : 0);
   }
   // Les copies automatiques à supprimer : celles au-delà des `keep` plus récentes.
   function autoBackupsToDelete(names, keep = AUTO_KEEP) {

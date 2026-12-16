@@ -13,7 +13,8 @@ const tick = () => new Promise(r => setTimeout(r, 20));
 // (null = première utilisation). getFails : la lecture du stockage échoue.
 // format : simule une future version de l'appli { version, migrations } (format des données).
 // docs : fichiers déjà présents dans Documents/ du téléphone (chemin → contenu).
-async function startApp({ stored = null, getFails = false, pending = [], delivered = [], fail = {}, format = null, docs = {} } = {}) {
+// locked : fichiers de Documents/ créés par une installation précédente de l'appli (écriture et suppression refusées).
+async function startApp({ stored = null, getFails = false, pending = [], delivered = [], fail = {}, format = null, docs = {}, locked = [] } = {}) {
   const log = { set: [], cancel: [], schedule: [], removed: [] };
   const store = new Map(stored == null ? [] : [['monmemo', stored]]);
   const Preferences = {
@@ -36,9 +37,9 @@ async function startApp({ stored = null, getFails = false, pending = [], deliver
   const documents = new Map(Object.entries(docs));
   const inDocs = directory => assert.equal(directory, 'DOCUMENTS', 'copie automatique : dossier Documents');
   const Filesystem = {
-    async writeFile({ path, data, directory }) { inDocs(directory); if (fail.write) throw new Error('écriture'); documents.set(path, data); return { uri: 'file://' + path }; },
+    async writeFile({ path, data, directory }) { inDocs(directory); if (fail.write || locked.includes(path)) throw new Error('open failed: EACCES (Permission denied)'); documents.set(path, data); return { uri: 'file://' + path }; },
     async readdir({ path, directory }) { inDocs(directory); return { files: [...documents.keys()].filter(k => k.startsWith(path + '/')).map(k => ({ name: k.slice(path.length + 1) })) }; },
-    async deleteFile({ path, directory }) { inDocs(directory); documents.delete(path); },
+    async deleteFile({ path, directory }) { inDocs(directory); if (locked.includes(path)) throw new Error('EACCES'); documents.delete(path); },
     async readFile({ path, directory }) { inDocs(directory); if (!documents.has(path)) throw new Error('fichier absent'); return { data: documents.get(path) }; },
   };
   const els = new Map();
@@ -252,7 +253,8 @@ await test('copie automatique : rien n’est écrit quand les données n’ont p
 });
 await test('copie automatique impossible : un message le dit, les données restent enregistrées', async () => {
   const app = await startApp({ stored: oneTask(), fail: { write: true } });
-  assert.ok(app.html().includes('Copie automatique impossible'));
+  assert.ok(app.html().includes('pas pu être faite. Tes tâches sont bien enregistrées'));
+  assert.ok(!app.html().includes('EACCES'), 'pas de message technique');
   assert.ok(app.log.set.includes('monmemo'));
 });
 
@@ -281,6 +283,20 @@ await test('restaurer une copie automatique : aucune copie visible, la fenêtre 
   await app.press('autos');
   assert.ok(app.dlg().includes('Aucune copie automatique trouvée'));
   assert.ok(app.dlg().includes('Documents › MonMemo'));
+});
+
+await test('copie automatique après réinstallation : fichier du jour verrouillé, copie numérotée, sans message', async () => {
+  const today = todayFile();
+  const docs = { [today]: oneTask() };
+  for (let i = 1; i <= 8; i++) docs[`MonMemo/MonMemo-auto-2000-01-0${i}.json`] = '{}';
+  const locked = Object.keys(docs);
+  const app = await startApp({ stored: oneTask(), docs, locked });
+  const second = today.replace('.json', '-2.json');
+  assert.ok(app.documents.has(second), 'copie écrite sous le numéro 2');
+  assert.ok(!app.html().includes('pas pu être faite'), 'aucun message');
+  locked.forEach(f => assert.ok(app.documents.has(f), 'les copies de l’ancienne installation restent'));
+  await app.press('autos');
+  assert.ok(app.dlg().indexOf(second.slice(8)) < app.dlg().indexOf(today.slice(8) + '"'), 'la nouvelle copie est en tête de liste');
 });
 
 console.log(`\n${n} tests réussis`);
