@@ -11,7 +11,7 @@ const tick = () => new Promise(r => setTimeout(r, 20));
 
 // Démarre l'appli sur un faux téléphone. stored : texte enregistré sous la clé « monmemo »
 // (null = première utilisation). getFails : la lecture du stockage échoue.
-async function startApp({ stored = null, getFails = false, pending = [], delivered = [] } = {}) {
+async function startApp({ stored = null, getFails = false, pending = [], delivered = [], fail = {} } = {}) {
   const log = { set: [], cancel: [], schedule: [], removed: [] };
   const store = new Map(stored == null ? [] : [['monmemo', stored]]);
   const Preferences = {
@@ -21,17 +21,18 @@ async function startApp({ stored = null, getFails = false, pending = [], deliver
   const LocalNotifications = {
     async getPending() { return { notifications: pending }; },
     async cancel({ notifications }) { log.cancel.push(...notifications); },
-    async schedule({ notifications }) { log.schedule.push(...notifications); return {}; },
+    async schedule({ notifications }) { if (fail.schedule) throw new Error('programmation'); log.schedule.push(...notifications); return {}; },
     async getDeliveredNotifications() { return { notifications: delivered }; },
     async removeDeliveredNotificationsById({ ids }) { log.removed.push(...ids); },
     async checkPermissions() { return { display: 'granted' }; },
     async requestPermissions() { return { display: 'granted' }; },
     async checkExactNotificationSetting() { return { exact_alarm: 'granted' }; },
-    async createChannel() {}, async registerActionTypes() {}, addListener() {},
+    async createChannel() { if (fail.channel) throw new Error('canal'); log.channel = (log.channel || 0) + 1; },
+    async registerActionTypes() {}, addListener() {},
   };
   const App = { addListener() {}, async minimizeApp() {} };
   const els = new Map();
-  const handlers = {};
+  const handlers = {}, winHandlers = {};
   const el = id => { if (!els.has(id)) els.set(id, { id, innerHTML: '', value: '', focus() {}, click() {} }); return els.get(id); };
   const ctx = {
     Math, Date, Intl, String, Number, Array, Object, JSON, Set, Map, Promise, Error, RegExp,
@@ -43,6 +44,7 @@ async function startApp({ stored = null, getFails = false, pending = [], deliver
     capacitorApp: { App },
     document: { getElementById: el, addEventListener(type, fn) { handlers[type] = fn; } },
   };
+  ctx.addEventListener = (type, fn) => { winHandlers[type] = fn; };
   ctx.window = ctx.globalThis = ctx;
   vm.createContext(ctx);
   vm.runInContext(src('logic.js'), ctx);
@@ -55,7 +57,14 @@ async function startApp({ stored = null, getFails = false, pending = [], deliver
     handlers.click({ target: { closest: () => button } });
     for (let i = 0; i < 5; i++) await tick();
   }
-  return { log, store, importBackup, html: () => el('view').innerHTML + el('toast').innerHTML };
+  // Simule un appui sur un bouton de l'appli (data-act).
+  async function press(act) {
+    const button = { dataset: { act }, closest: () => null };
+    handlers.click({ target: { closest: () => button } });
+    for (let i = 0; i < 5; i++) await tick();
+  }
+  const handlersChange = async file => { await handlers.change({ target: { id: 'impFile', files: [file] } }); await tick(); };
+  return { log, store, importBackup, press, handlersChange, fail, winHandlers, html: () => el('view').innerHTML + el('toast').innerHTML };
 }
 
 let n = 0;
@@ -106,6 +115,39 @@ await test('démarrage : retire du volet la notification d’une tâche déjà f
   const saved = JSON.stringify({ version: 1, nmap: { 7: 'a' }, tasks: [{ id: 'a', title: 'Pain', done: true, doneAt: Date.now(), rem: [{ id: 'r', at: Date.now() - 36e5 }], rec: null }] });
   const app = await startApp({ stored: saved, delivered: [{ id: 7 }] });
   assert.deepEqual(app.log.removed, [7]);
+});
+const oneTask = () => JSON.stringify({ version: 1, tasks: [{ id: 'a', title: 'Pain', done: false, rem: [{ id: 'r', at: Date.now() + 864e5 }], rec: null }] });
+await test('rappels impossibles à programmer : un bandeau le dit, « Réessayer » le fait disparaître', async () => {
+  const app = await startApp({ stored: oneTask(), fail: { schedule: true } });
+  assert.ok(app.html().includes("Les rappels n'ont pas pu être mis à jour"));
+  app.fail.schedule = false;
+  await app.press('retry-sync');
+  assert.ok(!app.html().includes("Les rappels n'ont pas pu être mis à jour"));
+  assert.equal(app.log.schedule.filter(x => x.extra.k === 't').length, 1);
+});
+await test('canal de notification impossible à créer : bandeau, et « Réessayer » le recrée', async () => {
+  const app = await startApp({ stored: oneTask(), fail: { channel: true } });
+  assert.ok(app.html().includes("Les rappels n'ont pas pu être mis à jour"));
+  app.fail.channel = false;
+  await app.press('retry-sync');
+  assert.equal(app.log.channel, 1);
+  assert.ok(!app.html().includes("Les rappels n'ont pas pu être mis à jour"));
+});
+await test('erreur inattendue : un message s’affiche au lieu de rien', async () => {
+  const app = await startApp({ stored: oneTask() });
+  app.winHandlers.unhandledrejection({ reason: new Error('boum') });
+  app.winHandlers.error({ message: 'boum 2' });
+  assert.ok(app.html().includes('Erreur inattendue'));
+});
+await test('fichier d’import illisible : le message le distingue d’un mauvais fichier', async () => {
+  const app = await startApp({ stored: oneTask() });
+  await app.handlersChange({ text: async () => { throw new Error('lecture'); } });
+  assert.ok(app.html().includes("Impossible de lire ce fichier"));
+});
+await test('mauvais fichier d’import : le message s’affiche tout de suite', async () => {
+  const app = await startApp({ stored: oneTask() });
+  await app.handlersChange({ text: async () => 'une photo' });
+  assert.ok(app.html().includes('pas une sauvegarde MonMémo valide'));
 });
 await test('première utilisation : l’appli démarre vide et enregistre normalement', async () => {
   const app = await startApp({ stored: null });

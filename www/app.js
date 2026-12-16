@@ -22,7 +22,7 @@ const when = t => dayLabel(t) + ' ' + hm(t);
 
 let data = { version: 1, lists: [{ id: 'ma-liste', name: 'Ma liste' }], tasks: [], nmap: {} };
 let draft = null, undoSnap = null, toastTimer = null;
-const st = { view: 'home', menu: false, dlg: null, toast: null, notifOff: false, exactOff: false, isBg: false, resumedAt: 0, startedAt: Date.now(), loadFailed: false };
+const st = { view: 'home', menu: false, dlg: null, toast: null, notifOff: false, exactOff: false, isBg: false, resumedAt: 0, startedAt: Date.now(), loadFailed: false, syncFailed: false, channelFailed: false };
 const byId = id => data.tasks.find(t => t.id === id);
 
 // ---------- Stockage ----------
@@ -53,7 +53,18 @@ function commit() { data.tasks.forEach(t => MM.norm(t, now())); persist(); sched
 
 // ---------- Rappels : réconciliation avec ce qui est programmé dans le téléphone ----------
 let syncChain = Promise.resolve();
-function scheduleSync() { syncChain = syncChain.then(doSync).catch(e => console.error('sync', e)); return syncChain; }
+// Si la mise à jour des rappels échoue, un bandeau le dit (st.syncFailed) au lieu de se taire.
+function scheduleSync() {
+  syncChain = syncChain.then(doSync)
+    .then(() => { if (st.syncFailed) { st.syncFailed = false; render(); } })
+    .catch(e => { console.error('sync', e); st.syncFailed = true; render(); });
+  return syncChain;
+}
+async function retrySync() {
+  if (st.channelFailed) await createChannel();
+  await scheduleSync();
+  render();
+}
 async function doSync() {
   if (!LN || st.loadFailed) return;
   const t0 = now();
@@ -83,17 +94,24 @@ async function checkPerms(ask) {
     let p = await LN.checkPermissions();
     if (ask && p.display !== 'granted' && p.display !== 'denied') p = await LN.requestPermissions();
     st.notifOff = p.display !== 'granted';
-  } catch (e) { /* ignore */ }
+  } catch (e) { console.warn('permissions', e); }
+  // Réglage absent avant Android 12 : l'échec est normal, sans conséquence.
   try { const x = await LN.checkExactNotificationSetting(); st.exactOff = x.exact_alarm !== 'granted'; } catch (e) { /* ignore */ }
   render();
 }
 
-async function setupNative() {
-  if (!LN) return;
+// Canal « Rappels » (bandeau, sans son) et boutons Fait / +1h / Demain.
+// Sans eux les rappels risquent de ne pas s'afficher comme prévu : bandeau si échec.
+async function createChannel() {
   try {
     await LN.createChannel({ id: CHANNEL, name: 'Rappels', description: 'Rappels de MonMémo, en bandeau et sans son', importance: 4, sound: 'silence.wav', vibration: false, visibility: 1 });
     await LN.registerActionTypes({ types: [{ id: 'rappel', actions: [{ id: 'fait', title: 'Fait' }, { id: 'plus1h', title: '+1h' }, { id: 'demain', title: 'Demain' }] }] });
-  } catch (e) { console.error('setup', e); }
+    st.channelFailed = false;
+  } catch (e) { console.error('setup', e); st.channelFailed = true; }
+}
+async function setupNative() {
+  if (!LN) return;
+  await createChannel();
   LN.addListener('localNotificationActionPerformed', a => {
     const ex = (a.notification && a.notification.extra) || {};
     if (ex.k === 'recap') { st.view = 'home'; st.dlg = null; render(); return; }
@@ -149,7 +167,8 @@ function homeHtml() {
   for (const t of up) { const l = dayLabel(MM.nextAt(t, t0)); if (l !== last) { days += `${last ? '</ul>' : ''}<p class="day">${l}</p><ul>`; last = l; } days += row(t, 'up'); }
   if (last) days += '</ul>';
   const head = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).format(t0);
-  const banners = (st.loadFailed ? `<div class="banner"><span><b>Tes tâches n'ont pas pu être lues.</b> Rien n'a été effacé et tes rappels restent programmés. Ferme complètement l'appli et rouvre-la. Si ce message revient, importe ta dernière sauvegarde (menu ⋮).</span></div>` : '')
+  const banners = (st.syncFailed || st.channelFailed ? `<div class="banner"><span><b>Les rappels n'ont pas pu être mis à jour.</b> Certains risquent de ne pas arriver.</span><button class="btn" data-act="retry-sync">Réessayer</button></div>` : '')
+    + (st.loadFailed ? `<div class="banner"><span><b>Tes tâches n'ont pas pu être lues.</b> Rien n'a été effacé et tes rappels restent programmés. Ferme complètement l'appli et rouvre-la. Si ce message revient, importe ta dernière sauvegarde (menu ⋮).</span></div>` : '')
     + (st.notifOff ? `<div class="banner"><span><b>Notifications désactivées.</b> Tu ne recevras pas tes rappels. Active-les dans Paramètres › Applications › MonMémo › Notifications.</span><button class="btn" data-act="perm-notif">Autoriser</button></div>` : '')
     + (st.exactOff ? `<div class="banner"><span><b>Alarmes exactes désactivées.</b> Tes rappels risquent d'arriver en retard.</span><button class="btn" data-act="perm-exact">Ouvrir le réglage</button></div>` : '');
   const body = open.length ? `<h2 class="sh late">Non honorées <span class="n">${over.length}</span></h2>${over.length ? `<ul>${over.map(t => row(t, 'over')).join('')}</ul>` : '<p class="empty">Rien en retard.</p>'}
@@ -244,7 +263,8 @@ function dlgHtml() {
   return `<div class="veil" data-act="veil"><div class="sheet" role="dialog" aria-modal="true">${c}</div></div>`;
 }
 
-function toast(msg, undo) { st.toast = { msg, undo }; clearTimeout(toastTimer); toastTimer = setTimeout(() => { st.toast = null; paint(); }, 5000); }
+// Affiche le message tout de suite (paint), sans attendre le prochain rafraîchissement de l'écran.
+function toast(msg, undo) { st.toast = { msg, undo }; clearTimeout(toastTimer); toastTimer = setTimeout(() => { st.toast = null; paint(); }, 5000); paint(); }
 function paint() {
   const q = id => document.getElementById(id);
   q('dlg').innerHTML = dlgHtml();
@@ -270,13 +290,14 @@ async function doExport() {
 }
 let pendingImport = null;
 async function readImport(file) {
-  try {
-    const o = MM.parseBackup(await file.text());
-    if (!o) throw new Error('format');
-    pendingImport = o;
-    st.dlg = { k: 'import', count: o.tasks.length, when: o.exportedAt ? 'le ' + fdate(new Date(o.exportedAt).getTime()) : '' };
-    paint();
-  } catch (e) { toast("Ce fichier n'est pas une sauvegarde MonMémo valide."); }
+  let text;
+  try { text = await file.text(); }
+  catch (e) { toast('Impossible de lire ce fichier : ' + (e && e.message)); return; }
+  const o = MM.parseBackup(text);
+  if (!o) { toast("Ce fichier n'est pas une sauvegarde MonMémo valide."); return; }
+  pendingImport = o;
+  st.dlg = { k: 'import', count: o.tasks.length, when: o.exportedAt ? 'le ' + fdate(new Date(o.exportedAt).getTime()) : '' };
+  paint();
 }
 
 // ---------- Événements ----------
@@ -317,7 +338,8 @@ document.addEventListener('click', e => {
       if (pendingImport) { st.loadFailed = false; snap(); data.tasks = pendingImport.tasks; data.lists = pendingImport.lists || data.lists; pendingImport = null; }
       st.dlg = null; st.view = 'home'; toast('Sauvegarde importée.', true); return commit();
     case 'perm-notif': return checkPerms(true);
-    case 'perm-exact': return LN && LN.changeExactNotificationSetting().then(() => checkPerms(false)).catch(() => {});
+    case 'perm-exact': return LN && LN.changeExactNotificationSetting().then(() => checkPerms(false)).catch(e => toast("Impossible d'ouvrir le réglage : " + (e && e.message)));
+    case 'retry-sync': return retrySync();
     case 'undo': if (undoSnap) { data.tasks = JSON.parse(undoSnap); undoSnap = null; } st.toast = null; return commit();
   }
 });
@@ -327,6 +349,15 @@ document.addEventListener('change', e => {
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && (st.dlg || st.menu)) { st.dlg = null; st.menu = false; paint(); } });
 setInterval(() => { if (st.view === 'home' && !st.dlg && !st.isBg) render(); }, 60000);
+
+// Filet de sécurité : une erreur que rien n'a prévue s'affiche au lieu de passer inaperçue.
+function unexpected(e) {
+  const msg = (e && e.message) || String(e);
+  console.error('Erreur inattendue', e);
+  toast('Erreur inattendue : ' + msg + '. Si elle revient, préviens Claude.');
+}
+window.addEventListener('error', e => unexpected(e.error || e));
+window.addEventListener('unhandledrejection', e => unexpected(e.reason));
 
 (async () => {
   await load();

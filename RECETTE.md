@@ -124,6 +124,10 @@ Ceci vérifie l'import **et** efface toutes les tâches de test d'un coup.
 - [ ] 8.2 Si le bandeau « Alarmes exactes désactivées » apparaît, « Ouvrir le réglage » mène
       au bon réglage ; après l'avoir activé et être revenue, le bandeau disparaît.
 
+- [ ] 8.3 (Cas rare, ne pas provoquer.) Si le bandeau « Les rappels n'ont pas pu être mis à jour »
+      apparaît : appuyer sur « Réessayer ». S'il disparaît, tout va bien. S'il reste,
+      prévenir Claude ; en attendant, certains rappels risquent de ne pas arriver.
+
 ### 9. Affichage
 
 - [ ] 9.1 En mode sombre du téléphone, tout reste lisible.
@@ -135,7 +139,12 @@ Ceci vérifie l'import **et** efface toutes les tâches de test d'un coup.
 
 - [ ] 10.1 Choisir un fichier qui n'est pas une sauvegarde (une photo, par exemple) :
       le message « Ce fichier n'est pas une sauvegarde MonMémo valide » apparaît
-      et rien n'est remplacé.
+      **tout de suite** (pas une minute plus tard), et rien n'est remplacé.
+
+### 12. Erreur inattendue (cas rare, ne pas provoquer)
+
+- [ ] 12.1 Si un message « Erreur inattendue : … » apparaît en bas de l'écran,
+      noter (ou prendre en photo) le texte et ce qui venait d'être fait, et le transmettre à Claude.
 
 ### 11. Tâches illisibles au démarrage (cas rare, ne pas provoquer)
 
