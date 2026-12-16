@@ -37,6 +37,9 @@ notifications directement, on modifie les tâches puis on resynchronise.
 
 ## Règles
 
+- Dépôt public : aucune information personnelle dans le code, les commits ou les PR
+  (modèle de téléphone, contenu ou nombre de ses tâches, chemins de son ordinateur…).
+  Écrire « le téléphone », et des exemples inventés dans les tests.
 - `npm test` doit passer avant toute pull request.
 - Toute fonctionnalité visible ajoutée ou modifiée met à jour `RECETTE.md`
   (catalogue numéroté des vérifications sur le téléphone).
@@ -59,14 +62,14 @@ notifications directement, on modifie les tâches puis on resynchronise.
 ## Mode de travail
 
 Sabine n'est pas développeuse. Claude fait les modifications par pull request,
-Sabine relit et fusionne, puis sur son Mac :
+Sabine relit et fusionne, puis sur son ordinateur :
 
 1. `git pull`
 2. `npm test`
 3. Avant d'installer : export de sauvegarde (point 1 de `RECETTE.md`).
 4. `npm run android:sync`
 5. Android Studio en ouvrant le dossier `android/` (pas la racine du dépôt),
-   puis ▶ sur le Samsung S21.
+   puis ▶ sur le téléphone.
 6. Vérifier les points de `RECETTE.md` que la PR signale comme à risque.
 
 Quand Sabine doit faire une manipulation technique : en français, une étape à

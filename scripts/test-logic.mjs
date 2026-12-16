@@ -253,6 +253,12 @@ test('copie automatique : liste de la plus récente à la plus ancienne, jour lu
   assert.deepEqual(MM.autoBackupList(names), ['MonMemo-auto-2026-12-16.json', 'MonMemo-auto-2026-12-14.json']);
   assert.equal(MM.autoBackupDay('MonMemo-auto-2026-03-29.json'), T('2026-03-29T00:00'));
 });
+test('copie automatique : fichier numéroté quand celui du jour est verrouillé (réinstallation)', () => {
+  assert.equal(MM.autoBackupName(T('2026-12-16T15:00'), 2), 'MonMemo-auto-2026-12-16-2.json');
+  const names = ['MonMemo-auto-2026-12-15.json', 'MonMemo-auto-2026-12-16.json', 'MonMemo-auto-2026-12-16-10.json', 'MonMemo-auto-2026-12-16-2.json'];
+  assert.deepEqual(MM.autoBackupList(names), ['MonMemo-auto-2026-12-16-10.json', 'MonMemo-auto-2026-12-16-2.json', 'MonMemo-auto-2026-12-16.json', 'MonMemo-auto-2026-12-15.json']);
+  assert.equal(MM.autoBackupDay('MonMemo-auto-2026-12-16-2.json'), T('2026-12-16T00:00'));
+});
 for (const f of fixtures) {
   test(`anciennes données : ${f} reste lisible et donne des rappels`, () => {
     const text = readFileSync(new URL('./fixtures/' + f, import.meta.url), 'utf8');

@@ -1,6 +1,6 @@
 # Recette de MonMémo
 
-Catalogue des vérifications à faire sur le Samsung S21, numérotées.
+Catalogue des vérifications à faire sur le téléphone, numérotées.
 Ce n'est pas un rituel : l'usage quotidien de l'appli repère la plupart des bugs.
 
 - **Toujours**, avant d'installer une nouvelle version : la sauvegarde (point 1).
@@ -183,7 +183,11 @@ dans le dossier Documents/MonMemo du téléphone. Il garde les 7 plus récentes.
       même nombre de tâches. Appuyer sur « Annuler » : rien ne change.
 - [ ] 14.4 Menu ⋮ › « Importer une sauvegarde », aller dans Documents › MonMemo et choisir
       le fichier du jour : même fenêtre, même nombre de tâches. Appuyer sur « Annuler ».
-- [ ] 14.5 Aucun message « Copie automatique impossible » ne s'affiche à l'ouverture de l'appli.
+- [ ] 14.5 Aucun message « La copie automatique n'a pas pu être faite » ne s'affiche à l'ouverture de l'appli.
+- [ ] 14.6 Après une réinstallation (désinstaller puis ▶) : toujours aucun message, et
+      « Restaurer une copie automatique » montre une copie « Aujourd'hui ». Les copies
+      d'avant la réinstallation restent dans Documents › MonMemo ; l'appli ne les voit plus
+      et ne les efface pas (on peut les supprimer à la main avec « Mes fichiers »).
 
 ### 15. Sauvegarde Google d'Android
 
