@@ -273,4 +273,30 @@ for (const f of fixtures) {
     assert.ok(want.every(w => Number.isFinite(w.at) && w.title), 'rappels complets');
   });
 }
+// ---------- Choix rapide du jour et de l'heure d'un rappel ----------
+test('jours proposés : aujourd\'hui, demain, puis les jours de la semaine', () => {
+  const days = MM.dayChoices(T('2026-12-16T22:30'));
+  assert.equal(days.length, 6);
+  assert.deepEqual([...days.map(d => d.label)], ["Aujourd'hui", 'Demain', 'Vendredi', 'Samedi', 'Dimanche', 'Lundi']);
+  assert.equal(days[0].date, '2026-12-16');
+  assert.equal(days[1].date, '2026-12-17');
+  assert.equal(days[1].sub, 'jeu. 17');
+  assert.equal(days[5].date, '2026-12-21');
+});
+test('jours proposés : passage au mois suivant et à l\'heure d\'été', () => {
+  const days = MM.dayChoices(T('2027-03-27T08:00'));
+  assert.deepEqual([...days.map(d => d.date)], ['2027-03-27', '2027-03-28', '2027-03-29', '2027-03-30', '2027-03-31', '2027-04-01']);
+});
+test('rappel proposé d\'office : demain 9h, même tard le soir', () => {
+  assert.deepEqual({ ...MM.defaultRem(T('2026-12-31T23:50')) }, { date: '2027-01-01', time: '09:00' });
+});
+test('résumé d\'un rappel : le jour de la semaine en toutes lettres', () => {
+  assert.equal(MM.remSummary('2026-12-17', '17:00'), 'jeudi 17 décembre à 17h00');
+  assert.equal(MM.remSummary('2027-01-01', '09:05'), 'vendredi 1 janvier à 9h05');
+  assert.equal(MM.remSummary('2027-01-01', ''), 'vendredi 1 janvier à 9h00', 'sans heure : 9h');
+});
+test('heures proposées : 9h à 19h, toutes les deux heures', () => {
+  assert.deepEqual([...MM.QUICK_TIMES].map(x => MM.timeLabel(x, true)), ['9h', '11h', '13h', '15h', '17h', '19h']);
+  assert.equal(MM.timeLabel('10:30', true), '10h30');
+});
 console.log(`\n${n} tests réussis`);

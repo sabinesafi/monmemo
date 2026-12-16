@@ -43,12 +43,12 @@ async function startApp({ stored = null, getFails = false, pending = [], deliver
     async readFile({ path, directory }) { inDocs(directory); if (!documents.has(path)) throw new Error('fichier absent'); return { data: documents.get(path) }; },
   };
   const els = new Map();
-  const handlers = {}, winHandlers = {};
+  const handlers = {}, winHandlers = {}, timers = []; // timers : jamais lancés d'eux-mêmes, voir runTimer
   const el = id => { if (!els.has(id)) els.set(id, { id, innerHTML: '', value: '', focus() {}, click() {} }); return els.get(id); };
   const ctx = {
     Math, Date, Intl, String, Number, Array, Object, JSON, Set, Map, Promise, Error, RegExp,
     console: { log() {}, warn() {}, error() {} },
-    setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0,
+    setTimeout: (fn, ms) => timers.push({ fn, ms }), clearTimeout: id => { if (timers[id - 1]) timers[id - 1].cleared = true; }, setInterval: () => 0,
     Capacitor: { isNativePlatform: () => true },
     capacitorPreferences: { Preferences },
     capacitorLocalNotifications: { LocalNotifications },
@@ -77,13 +77,20 @@ async function startApp({ stored = null, getFails = false, pending = [], deliver
     for (let i = 0; i < 5; i++) await tick();
   }
   // Simule un appui sur un bouton de l'appli (data-act).
-  async function press(act, v) {
-    const button = { dataset: { act, v }, closest: () => null };
+  async function press(act, v, id) {
+    const button = { dataset: { act, v, id }, closest: () => null };
     handlers.click({ target: { closest: () => button } });
     for (let i = 0; i < 5; i++) await tick();
   }
   const handlersChange = async file => { await handlers.change({ target: { id: 'impFile', files: [file] } }); await tick(); };
-  return { log, store, documents, importBackup, press, handlersChange, fail, winHandlers, html: () => el('view').innerHTML + el('toast').innerHTML, dlg: () => el('dlg').innerHTML };
+  // Simule un événement du doigt (pointerdown…) sur la ligne de la tâche id.
+  const pointer = (type, id, x = 0, y = 0) => handlers[type]({ clientX: x, clientY: y, target: { closest: sel => sel === '[data-lp]' ? { dataset: { lp: id } } : null } });
+  // Lance le dernier minuteur de cette durée (ms), comme si le temps avait passé.
+  const waiting = ms => timers.filter(x => x.ms === ms && !x.cleared);
+  const runTimer = ms => { const t = waiting(ms).pop(); assert.ok(t, 'minuteur de ' + ms + ' ms attendu'); t.cleared = true; t.fn(); };
+  // Simule le choix d'une valeur dans le calendrier ou l'horloge d'Android (champ id).
+  const change = async id => { handlers.change({ target: { id, matches: () => false } }); await tick(); };
+  return { log, store, documents, importBackup, press, handlersChange, fail, winHandlers, el, pointer, runTimer, waiting, change, html: () => el('view').innerHTML + el('toast').innerHTML, dlg: () => el('dlg').innerHTML };
 }
 
 let n = 0;
@@ -299,4 +306,130 @@ await test('copie automatique après réinstallation : fichier du jour verrouill
   assert.ok(app.dlg().indexOf(second.slice(8)) < app.dlg().indexOf(today.slice(8) + '"'), 'la nouvelle copie est en tête de liste');
 });
 
+// ---------- Création d'un rappel : boutons des jours et des heures ----------
+const dayAt = (days, h, m = 0) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + days); d.setHours(h, m, 0, 0); return d.getTime(); };
+const isoDay = days => { const d = new Date(dayAt(days, 12)); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const remIds = html => [...html.matchAll(/data-act="del-rem" data-id="(\w+)"/g)].map(m => m[1]);
+const savedTask = app => JSON.parse(app.store.get('monmemo')).tasks.at(-1);
+async function newTask(app, title = 'Test') { await app.press('new'); app.el('fTitle').value = title; }
+
+await test('nouvelle tâche : demain 9h est déjà choisi, et le résumé dit le jour en toutes lettres', async () => {
+  const app = await startApp();
+  await newTask(app);
+  const weekday = new Intl.DateTimeFormat('fr-FR', { weekday: 'long' }).format(dayAt(1, 12));
+  assert.ok(app.html().includes(`Rappel : <b>${weekday} `), 'résumé avec le jour de la semaine');
+  assert.ok(app.html().includes(`data-act="rem-day" data-id="${remIds(app.html())[0]}" data-v="${isoDay(1)}" aria-pressed="true"`), 'Demain choisi');
+  await app.press('save');
+  assert.deepEqual(savedTask(app).rem.map(r => r.at), [dayAt(1, 9)]);
+});
+await test('rappel : un appui sur une heure puis un jour suffit', async () => {
+  const app = await startApp();
+  await newTask(app);
+  const [id] = remIds(app.html());
+  await app.press('rem-time', '17:00', id);
+  await app.press('rem-day', isoDay(3), id);
+  assert.ok(app.html().includes('à 17h00'));
+  await app.press('save');
+  assert.deepEqual(savedTask(app).rem.map(r => r.at), [dayAt(3, 17)]);
+});
+await test('rappel : « Autre heure… » et « Autre jour… » prennent la valeur choisie', async () => {
+  const app = await startApp();
+  await newTask(app);
+  const [id] = remIds(app.html());
+  app.el('rt-' + id).value = '10:30';
+  await app.change('rt-' + id);
+  assert.ok(app.html().includes('à 10h30'), 'résumé mis à jour');
+  assert.ok(app.html().includes('<label class="pill on">10h30'), 'l’heure choisie remplace « Autre heure… »');
+  // « Autre jour… » : calendrier puis horloge, la date et l'heure arrivent ensemble
+  app.el('rt-' + id).value = '';
+  app.el('rd-' + id).value = isoDay(20) + 'T18:45';
+  await app.change('rd-' + id);
+  await app.press('save');
+  assert.deepEqual(savedTask(app).rem.map(r => r.at), [dayAt(20, 18, 45)]);
+});
+await test('rappel : un calendrier laissé vide ne remplace pas le jour choisi', async () => {
+  const app = await startApp();
+  await newTask(app);
+  const [id] = remIds(app.html());
+  app.el('rd-' + id).value = '';
+  app.el('rt-' + id).value = '';
+  await app.press('save');
+  assert.deepEqual(savedTask(app).rem.map(r => r.at), [dayAt(1, 9)]);
+});
+await test('« + Ajouter un autre rappel » : le premier se replie, le nouveau part de demain 9h', async () => {
+  const app = await startApp();
+  await newTask(app);
+  const [first] = remIds(app.html());
+  await app.press('rem-time', '17:00', first);
+  await app.press('add-rem');
+  const ids = remIds(app.html());
+  assert.equal(ids.length, 2);
+  assert.ok(app.html().includes(`data-act="open-rem" data-id="${first}"`), 'le rappel 1 est replié');
+  assert.ok(app.html().includes('Rappel 2 · Jour'));
+  await app.press('open-rem', undefined, first);
+  assert.ok(app.html().includes(`data-act="open-rem" data-id="${ids[1]}"`), 'toucher le rappel 1 replie le rappel 2');
+  await app.press('save');
+  assert.deepEqual(savedTask(app).rem.map(r => r.at), [dayAt(1, 17), dayAt(1, 9)]);
+});
+await test('rappel : « × » retire le rappel, « À une date » en remet un à demain 9h', async () => {
+  const app = await startApp();
+  await newTask(app);
+  await app.press('del-rem', undefined, remIds(app.html())[0]);
+  assert.deepEqual(remIds(app.html()), []);
+  assert.ok(app.html().includes('+ Ajouter un rappel'));
+  await app.press('mode', 'none');
+  await app.press('mode', 'rem');
+  assert.equal(remIds(app.html()).length, 1);
+});
+await test('écran d’une tâche : « Annuler » et « Enregistrer » sont en bas', async () => {
+  const app = await startApp();
+  await newTask(app);
+  const html = app.html();
+  assert.ok(html.indexOf('data-act="save"') > html.indexOf('data-act="add-rem"'), 'Enregistrer après les rappels');
+  await app.press('home');
+  assert.ok(!app.store.has('monmemo') || JSON.parse(app.store.get('monmemo')).tasks.length === 0, 'Annuler n’enregistre rien');
+});
+
+// ---------- Appui long sur une tâche de la liste ----------
+const twoTasks = () => JSON.stringify({ version: 1, tasks: ['a', 'b'].map(id => ({ id, title: 'Tâche ' + id, done: false, rem: [{ id: 'r' + id, at: Date.now() + 864e5 }], rec: null })) });
+await test('appui long : « Supprimer » apparaît, et le relâchement n’ouvre pas la tâche', async () => {
+  const app = await startApp({ stored: twoTasks() });
+  app.pointer('pointerdown', 'a');
+  app.runTimer(500);
+  assert.ok(app.html().includes('data-act="row-del" data-id="a"'));
+  app.pointer('pointerup', 'a');
+  await app.press('open', undefined, 'a'); // le « clic » qui suit le relâchement
+  assert.ok(app.html().includes('data-act="row-del" data-id="a"'), 'toujours sur la liste, bouton affiché');
+});
+await test('appui long : « Supprimer » supprime sans confirmation, « Annuler » la remet', async () => {
+  const app = await startApp({ stored: twoTasks() });
+  app.pointer('pointerdown', 'a');
+  app.runTimer(500);
+  app.pointer('pointerup', 'a');
+  app.pointer('pointerdown', 'a'); // appui sur « Supprimer »
+  await app.press('row-del', undefined, 'a');
+  assert.equal(app.dlg(), '', 'pas de fenêtre de confirmation');
+  assert.deepEqual(JSON.parse(app.store.get('monmemo')).tasks.map(t => t.id), ['b']);
+  assert.ok(app.html().includes('Tâche supprimée.') && app.html().includes('data-act="undo"'));
+  await app.press('undo');
+  assert.deepEqual(JSON.parse(app.store.get('monmemo')).tasks.map(t => t.id), ['a', 'b']);
+});
+await test('appui long : toucher ailleurs fait disparaître « Supprimer » sans rien faire d’autre', async () => {
+  const app = await startApp({ stored: twoTasks() });
+  app.pointer('pointerdown', 'a');
+  app.runTimer(500);
+  app.pointer('pointerdown', 'b'); // nouvel appui, court
+  await app.press('check', undefined, 'b');
+  assert.ok(!app.html().includes('data-act="row-del"'));
+  assert.equal(JSON.parse(app.store.get('monmemo')).tasks.filter(t => t.done).length, 0, 'b n’est pas cochée');
+});
+await test('appui long : faire défiler la liste ne déclenche rien', async () => {
+  const app = await startApp({ stored: twoTasks() });
+  app.pointer('pointerdown', 'a', 0, 0);
+  assert.equal(app.waiting(500).length, 1);
+  app.pointer('pointermove', 'a', 0, 40);
+  assert.equal(app.waiting(500).length, 0, 'l’appui long est abandonné');
+  await app.press('open', undefined, 'a');
+  assert.ok(app.html().includes('Tâche') && !app.html().includes('data-act="row-del"'), 'la tâche s’ouvre normalement');
+});
 console.log(`\n${n} tests réussis`);

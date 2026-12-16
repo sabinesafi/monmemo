@@ -23,7 +23,7 @@ const when = t => dayLabel(t) + ' ' + hm(t);
 
 let data = { version: MM.FORMAT_VERSION, lists: [{ id: 'ma-liste', name: 'Ma liste' }], tasks: [], nmap: {} };
 let draft = null, undoSnap = null, toastTimer = null;
-const st = { view: 'home', menu: false, dlg: null, toast: null, notifOff: false, exactOff: false, isBg: false, resumedAt: 0, startedAt: Date.now(), loadFailed: false, loadNewer: false, syncFailed: false, channelFailed: false, backupWarned: false };
+const st = { view: 'home', menu: false, dlg: null, toast: null, notifOff: false, exactOff: false, isBg: false, resumedAt: 0, startedAt: Date.now(), loadFailed: false, loadNewer: false, syncFailed: false, channelFailed: false, backupWarned: false, armed: null };
 const byId = id => data.tasks.find(t => t.id === id);
 
 // ---------- Stockage ----------
@@ -178,6 +178,7 @@ async function setupNative() {
     App.addListener('backButton', () => {
       if (st.dlg) { st.dlg = null; return paint(); }
       if (st.menu) { st.menu = false; return paint(); }
+      if (st.armed) { st.armed = null; return render(); }
       if (st.view !== 'home') { st.view = 'home'; return render(); }
       App.minimizeApp().catch(() => {});
     });
@@ -198,6 +199,8 @@ function doPostpone(t, mode, custom, which) {
   if (v) toast('Reporté à ' + when(v).toLowerCase(), true);
   commit();
 }
+// Supprime sans confirmation : « Annuler » reste proposé 5 secondes.
+function doDelete(id) { snap(); st.armed = null; data.tasks = data.tasks.filter(x => x.id !== id); toast('Tâche supprimée.', true); commit(); }
 function openTask(t) { draft = toDraft(t); st.view = 'edit'; st.dlg = null; st.menu = false; render(); }
 
 // ---------- Écrans ----------
@@ -208,7 +211,8 @@ function homeHtml() {
   const up = open.filter(t => MM.status(t, t0) === 'up').sort((a, b) => MM.nextAt(a, t0) - MM.nextAt(b, t0));
   const row = (t, k) => {
     const time = k === 'over' ? MM.overAt(t, t0) : k === 'up' ? MM.nextAt(t, t0) : null;
-    return `<li class="row ${k}"><button class="ck" data-act="check" data-id="${t.id}" aria-label="Marquer comme faite : ${esc(t.title)}"><span></span></button><button class="rb" data-act="open" data-id="${t.id}"><span class="tt">${esc(t.title)}</span><span class="mt">${time ? `<span class="tm">${k === 'up' ? hm(time) : when(time)}</span>` : ''}${t.rec ? `<span>↻ ${esc(MM.recLabel(t.rec))}</span>` : ''}${!t.rec && t.rem.length > 1 ? `<span>${t.rem.length} rappels</span>` : ''}${t.note ? '<span>Note</span>' : ''}</span></button></li>`;
+    const armed = st.armed === t.id;
+    return `<li class="row ${k}${armed ? ' armed' : ''}" data-lp="${t.id}"><button class="ck" data-act="check" data-id="${t.id}" aria-label="Marquer comme faite : ${esc(t.title)}"><span></span></button><button class="rb" data-act="open" data-id="${t.id}"><span class="tt">${esc(t.title)}</span><span class="mt">${time ? `<span class="tm">${k === 'up' ? hm(time) : when(time)}</span>` : ''}${t.rec ? `<span>↻ ${esc(MM.recLabel(t.rec))}</span>` : ''}${!t.rec && t.rem.length > 1 ? `<span>${t.rem.length} rappels</span>` : ''}${t.note ? '<span>Note</span>' : ''}</span></button>${armed ? `<button class="btn rowdel" data-act="row-del" data-id="${t.id}">Supprimer</button>` : ''}</li>`;
   };
   let days = '', last = '';
   for (const t of up) { const l = dayLabel(MM.nextAt(t, t0)); if (l !== last) { days += `${last ? '</ul>' : ''}<p class="day">${l}</p><ul>`; last = l; } days += row(t, 'up'); }
@@ -234,19 +238,31 @@ function doneHtml() {
 
 function toDraft(t) {
   const r = t && t.rec, n = new Date(now());
-  return {
+  const d = {
     id: t ? t.id : null, title: t ? t.title : '', note: t ? t.note || '' : '', err: 0,
     mode: !t ? 'rem' : r ? 'rec' : t.rem.length ? 'rem' : 'none',
-    rems: t && !r ? t.rem.map(x => ({ id: x.id, date: iso(x.at), time: hm(x.at) })) : [],
+    rems: t && !r ? t.rem.map(x => ({ id: x.id, date: iso(x.at), time: hm(x.at) })) : t ? [] : [newRem()],
     rec: r ? { ...r } : { type: 'weekly', wd: n.getDay(), n: 2, day: n.getDate(), nth: 1, time: '' },
   };
+  d.open = d.rems.length ? d.rems[0].id : null; // le rappel déplié (les autres sont résumés en une ligne)
+  return d;
 }
+// Un nouveau rappel : demain 9h.
+function newRem() { return { id: uid(), ...MM.defaultRem(now()) }; }
+// Ajoute un rappel et le déplie (les autres se replient).
+function addRem() { const x = newRem(); draft.rems.push(x); draft.open = x.id; }
 function harvest() {
   if (st.view !== 'edit') return;
   const g = id => document.getElementById(id), d = draft, r = d.rec;
   if (g('fTitle')) d.title = g('fTitle').value;
   if (g('fNote')) d.note = g('fNote').value;
-  d.rems.forEach(x => { if (g('rd-' + x.id)) x.date = g('rd-' + x.id).value; if (g('rt-' + x.id)) x.time = g('rt-' + x.id).value; });
+  // Calendrier et horloge (« Autre jour… », « Autre heure… ») : une valeur vide ne change rien.
+  // « Autre jour… » donne la date et l'heure (« AAAA-MM-JJTHH:MM ») : Android enchaîne le calendrier puis l'horloge.
+  d.rems.forEach(x => {
+    const dd = g('rd-' + x.id), tt = g('rt-' + x.id);
+    if (dd && dd.value) { x.date = dd.value.slice(0, 10); if (dd.value.length >= 16) x.time = dd.value.slice(11, 16); }
+    if (tt && tt.value) x.time = tt.value;
+  });
   if (g('rType')) r.type = g('rType').value;
   if (g('rWd')) r.wd = +g('rWd').value;
   if (g('rN')) r.n = Math.min(8, Math.max(2, +g('rN').value || 2));
@@ -267,14 +283,28 @@ function editHtml() {
     ${r.type === 'mdate' ? `<div class="inl">Le <input type="number" id="rDay" min="1" max="31" value="${r.day}" aria-label="Jour du mois"> de chaque mois</div>` : ''}
     <label class="fl" for="rTime">Heure <span class="opt">vide = 9h</span></label><input type="time" id="rTime" value="${r.time}">
     <p class="prev">${esc(MM.recLabel(r))}<br>Prochain rappel : <b>${nx ? when(nx) : '—'}</b></p>`;
-  const remH = `${d.rems.map(x => `<div class="rem"><input type="date" id="rd-${x.id}" value="${x.date}" aria-label="Date du rappel"><input type="time" id="rt-${x.id}" value="${x.time}" aria-label="Heure du rappel"><button class="icon" data-act="del-rem" data-id="${x.id}" aria-label="Retirer ce rappel">×</button></div>`).join('')}
-    <div class="chips"><button class="chip" data-act="add-tomorrow">+ Demain 9h</button><button class="chip" data-act="add-date">+ Autre date</button></div><p class="hint">Sans heure, le rappel arrive à 9h.</p>`;
-  return `<div class="bar"><button class="icon" data-act="home" aria-label="Retour">←</button><h2>${d.id ? 'Tâche' : 'Nouvelle tâche'}</h2><button class="btn pri" data-act="save">Enregistrer</button></div>
+  const remH = d.rems.map((x, i) => remHtml(x, i, d.rems.length)).join('')
+    + `<div class="chips"><button class="chip" data-act="add-rem">+ Ajouter ${d.rems.length ? 'un autre' : 'un'} rappel</button></div>`;
+  return `<div class="bar"><button class="icon" data-act="home" aria-label="Retour">←</button><h2>${d.id ? 'Tâche' : 'Nouvelle tâche'}</h2></div>
   <div class="form">${t && !t.done ? `<div class="acts"><button class="btn ok" data-act="f-done">✓ Fait</button>${MM.status(t, now()) !== 'none' ? '<button class="btn" data-act="f-post">Reporter</button>' : ''}<button class="btn ghost danger" data-act="f-del">Supprimer</button></div>` : ''}
   <label class="fl" for="fTitle">Titre</label><input id="fTitle" value="${esc(d.title)}" placeholder="Appeler le notaire" autocomplete="off" enterkeyhint="done">${d.err ? '<p class="err">Le titre est obligatoire.</p>' : ''}
   <label class="fl" for="fNote">Note <span class="opt">optionnelle</span></label><textarea id="fNote" rows="2">${esc(d.note)}</textarea>
   <p class="fl">Rappels</p><div class="seg">${[['none', 'Aucun'], ['rem', 'À une date'], ['rec', 'Répéter']].map(([v, l]) => `<button data-act="mode" data-v="${v}" aria-pressed="${d.mode === v}">${l}</button>`).join('')}</div>
-  ${d.mode === 'rem' ? remH : d.mode === 'rec' ? recH : '<p class="hint">La tâche apparaîtra dans « Sans rappel ».</p>'}</div>`;
+  ${d.mode === 'rem' ? remH : d.mode === 'rec' ? recH : '<p class="hint">La tâche apparaîtra dans « Sans rappel ».</p>'}
+  <div class="foot"><button class="btn" data-act="home">Annuler</button><button class="btn pri" data-act="save">Enregistrer</button></div></div>`;
+}
+// Un rappel « À une date » : déplié (boutons des jours et des heures), ou résumé en une ligne.
+function remHtml(x, i, count) {
+  const name = count > 1 ? `Rappel ${i + 1}` : 'Rappel', sum = esc(MM.remSummary(x.date, x.time));
+  const del = `<button class="icon" data-act="del-rem" data-id="${x.id}" aria-label="Retirer ${name.toLowerCase()}">×</button>`;
+  if (x.id !== draft.open) return `<div class="remc"><button class="remo" data-act="open-rem" data-id="${x.id}"><span>${name} : <b>${sum}</b></span><span class="mod">Modifier</span></button>${del}</div>`;
+  const days = MM.dayChoices(now()), otherDay = !days.some(c => c.date === x.date), otherTime = !MM.QUICK_TIMES.includes(x.time);
+  const pill = (on, act, v, label, sub) => `<button class="pill${on ? ' on' : ''}" data-act="${act}" data-id="${x.id}" data-v="${v}" aria-pressed="${on}">${label}${sub ? `<small>${sub}</small>` : ''}</button>`;
+  // « Autre jour… » / « Autre heure… » : le calendrier ou l'horloge d'Android, posé (invisible) sur le bouton.
+  const picker = (on, type, id, value, label, sub) => `<label class="pill${on ? ' on' : ''}">${label}${sub ? `<small>${sub}</small>` : ''}<input type="${type}" id="${id}" value="${value}" aria-label="${label}"></label>`;
+  return `<p class="fl">${count > 1 ? name + ' · ' : ''}Jour</p><div class="days">${days.map(c => pill(c.date === x.date, 'rem-day', c.date, c.label, c.sub)).join('')}${picker(otherDay, 'datetime-local', 'rd-' + x.id, x.date + 'T' + (x.time || MM.DEFAULT_TIME), 'Autre jour…', otherDay ? fdate(new Date(x.date + 'T12:00').getTime()) : 'calendrier')}</div>
+    <p class="fl">Heure</p><div class="hours">${MM.QUICK_TIMES.map(h => pill(h === x.time, 'rem-time', h, MM.timeLabel(h, true))).join('')}${picker(otherTime, 'time', 'rt-' + x.id, x.time, otherTime ? MM.timeLabel(x.time, true) : 'Autre heure…', otherTime ? 'autre heure' : '')}</div>
+    <div class="prev remsum"><span>${name} : <b>${sum}</b></span>${del}</div>`;
 }
 
 function save() {
@@ -387,10 +417,14 @@ function autoItemHtml(i) {
 
 // ---------- Événements ----------
 document.addEventListener('click', e => {
+  if (longPressed) { longPressed = false; return; } // le relâchement qui suit un appui long n'ouvre pas la tâche
   const b = e.target.closest('[data-act]');
+  if (st.armed && !b) { st.armed = null; render(); }
   if (st.menu && !(b && b.closest('.menu')) && !(b && b.dataset.act === 'menu')) { st.menu = false; paint(); }
   if (!b) return;
   const a = b.dataset.act, id = b.dataset.id, t = id && byId(id);
+  // Après un appui long, le bouton « Supprimer » est affiché : tout autre appui le fait disparaître, sans rien faire d'autre.
+  if (st.armed && a !== 'row-del') { st.armed = null; return render(); }
   if (a === 'veil' && e.target !== b) return;
   switch (a) {
     case 'menu': st.menu = !st.menu; return paint();
@@ -401,10 +435,15 @@ document.addEventListener('click', e => {
     case 'done-view': st.menu = false; st.view = 'done'; return render();
     case 'reopen': snap(); t.done = false; t.doneAt = null; toast('Tâche rouverte.', true); return commit();
     case 'save': return save();
-    case 'mode': harvest(); draft.mode = b.dataset.v; return render();
-    case 'add-tomorrow': harvest(); draft.rems.push({ id: uid(), date: iso(at(now(), 1, 9)), time: '09:00' }); return render();
-    case 'add-date': harvest(); draft.rems.push({ id: uid(), date: iso(now()), time: '' }); return render();
-    case 'del-rem': harvest(); draft.rems = draft.rems.filter(x => x.id !== id); return render();
+    case 'mode': harvest(); draft.mode = b.dataset.v; if (draft.mode === 'rem' && !draft.rems.length) addRem(); return render();
+    case 'add-rem': harvest(); addRem(); return render();
+    case 'open-rem': harvest(); draft.open = id; return render();
+    case 'rem-day': case 'rem-time': {
+      harvest(); const x = draft.rems.find(r => r.id === id);
+      if (x) x[a === 'rem-day' ? 'date' : 'time'] = b.dataset.v;
+      return render();
+    }
+    case 'del-rem': harvest(); draft.rems = draft.rems.filter(x => x.id !== id); if (draft.open === id) draft.open = null; return render();
     case 'f-done': { const x = byId(draft.id); st.view = 'home'; return x && doDone(x); }
     case 'f-post': st.dlg = { k: 'post', id: draft.id }; return paint();
     case 'f-del': st.dlg = { k: 'del', id: draft.id }; return paint();
@@ -415,7 +454,8 @@ document.addEventListener('click', e => {
       const x = byId(st.dlg.id); st.dlg = null; st.view = 'home';
       return x && doPostpone(x, 'c', new Date(dd + 'T' + hh).getTime());
     }
-    case 'del-ok': snap(); data.tasks = data.tasks.filter(x => x.id !== st.dlg.id); st.dlg = null; st.view = 'home'; toast('Tâche supprimée.', true); return commit();
+    case 'del-ok': { const x = st.dlg.id; st.dlg = null; st.view = 'home'; return doDelete(x); }
+    case 'row-del': return doDelete(id);
     case 'close': case 'veil': st.dlg = null; pendingImport = null; return paint();
     case 'export': st.menu = false; paint(); return doExport();
     case 'autos': st.menu = false; paint(); return showAutoBackups();
@@ -432,8 +472,24 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('change', e => {
   if (e.target.id === 'impFile' && e.target.files && e.target.files[0]) return readImport(e.target.files[0]);
-  if (st.view === 'edit' && e.target.matches('#rType,#rWd,#rN,#rDay,#rNth,#rTime')) { harvest(); render(); }
+  if (st.view === 'edit' && (e.target.matches('#rType,#rWd,#rN,#rDay,#rNth,#rTime') || /^r[dt]-/.test(e.target.id))) { harvest(); render(); }
 });
+// Appui long sur une tâche de la liste : fait apparaître « Supprimer » dans la ligne.
+const LONG_PRESS = 500, MOVE_TOLERANCE = 10; // ms ; pixels (au-delà, c'est un défilement)
+let pressTimer = null, pressStart = null, longPressed = false;
+const cancelPress = () => { clearTimeout(pressTimer); pressTimer = null; };
+document.addEventListener('pointerdown', e => {
+  longPressed = false;
+  const row = st.view === 'home' && e.target.closest('[data-lp]');
+  if (!row || e.target.closest('[data-act="check"],[data-act="row-del"]')) return;
+  pressStart = { x: e.clientX, y: e.clientY };
+  cancelPress();
+  pressTimer = setTimeout(() => { pressTimer = null; longPressed = true; st.armed = row.dataset.lp; render(); }, LONG_PRESS);
+});
+document.addEventListener('pointermove', e => { if (pressTimer && Math.hypot(e.clientX - pressStart.x, e.clientY - pressStart.y) > MOVE_TOLERANCE) cancelPress(); });
+document.addEventListener('pointerup', cancelPress);
+document.addEventListener('pointercancel', () => { cancelPress(); longPressed = false; });
+document.addEventListener('contextmenu', e => { if (e.target.closest('[data-lp]')) e.preventDefault(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && (st.dlg || st.menu)) { st.dlg = null; st.menu = false; paint(); } });
 setInterval(() => { if (st.view === 'home' && !st.dlg && !st.isBg) render(); }, 60000);
 
