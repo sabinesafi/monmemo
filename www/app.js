@@ -59,32 +59,17 @@ async function doSync() {
   const t0 = now();
   data.tasks.forEach(t => MM.norm(t, t0));
   const want = MM.desiredNotifications(data.tasks, t0);
-  const wantIds = new Set(want.map(w => w.id));
   const pend = (await LN.getPending()).notifications || [];
-  const pendIds = new Set(pend.map(p => p.id));
-  const toCancel = pend.filter(p => !wantIds.has(p.id) && p.extra && p.extra.at > t0).map(p => ({ id: p.id }));
-  if (toCancel.length) await LN.cancel({ notifications: toCancel });
-  const toAdd = want.filter(w => !pendIds.has(w.id));
-  if (toAdd.length) {
-    const r = await LN.schedule({ notifications: toAdd.map(w => ({
-      id: w.id, title: w.title, body: w.body || undefined,
-      largeBody: w.kind === 't' && w.body ? w.body : undefined,
-      inboxList: w.inboxList, summaryText: w.summaryText,
-      channelId: CHANNEL, actionTypeId: w.kind === 't' ? 'rappel' : undefined,
-      extra: { k: w.kind, taskId: w.taskId, at: w.at },
-      schedule: { at: new Date(w.at), allowWhileIdle: true },
-    })) });
+  const plan = MM.syncPlan(want, pend, t0);
+  if (plan.cancel.length) await LN.cancel({ notifications: plan.cancel.map(id => ({ id })) });
+  if (plan.add.length) {
+    const r = await LN.schedule({ notifications: plan.add.map(w => MM.toNative(w, CHANNEL)) });
     if (r && r.warning) { st.exactOff = true; render(); }
   }
   for (const w of want) if (w.taskId) data.nmap[w.id] = w.taskId;
   try {
     const del = (await LN.getDeliveredNotifications()).notifications || [];
-    const rm = [];
-    for (const n of del) {
-      const tid = data.nmap[n.id]; if (!tid) continue;
-      const t = byId(tid);
-      if (!t || t.done || MM.status(t, t0) !== 'over') rm.push(n.id);
-    }
+    const rm = MM.deliveredToRemove(del, data.tasks, data.nmap, t0);
     if (rm.length) await LN.removeDeliveredNotificationsById({ ids: rm });
     const keep = new Set([...want.map(w => w.id), ...del.map(n => n.id)]);
     for (const k of Object.keys(data.nmap)) if (!keep.has(Number(k))) delete data.nmap[k];

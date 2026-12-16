@@ -122,4 +122,48 @@ test('stockage du téléphone : vide, lisible ou illisible', () => {
   assert.equal(MM.readStored('{"version":1}').state, 'bad');
   assert.equal(MM.readStored('null').state, 'bad');
 });
+test('réconciliation : rien à faire quand tout est déjà programmé', () => {
+  const now = T('2026-12-08T10:00');
+  const want = [{ id: 1, at: T('2026-12-09T09:00') }];
+  const plan = MM.syncPlan(want, [{ id: 1, extra: { at: T('2026-12-09T09:00') } }], now);
+  assert.deepEqual([...plan.cancel], []);
+  assert.deepEqual([...plan.add], []);
+});
+test('réconciliation : programme ce qui manque, annule ce qui n’est plus voulu', () => {
+  const now = T('2026-12-08T10:00');
+  const want = [{ id: 1, at: T('2026-12-09T09:00') }, { id: 2, at: T('2026-12-10T09:00') }];
+  const pending = [{ id: 1, extra: { at: T('2026-12-09T09:00') } }, { id: 3, extra: { at: T('2026-12-11T09:00') } }];
+  const plan = MM.syncPlan(want, pending, now);
+  assert.deepEqual([...plan.cancel], [3]);
+  assert.deepEqual(plan.add.map(w => w.id), [2]);
+});
+test('réconciliation : ne touche ni à un rappel en train d’arriver ni à une notification inconnue', () => {
+  const now = T('2026-12-08T10:00');
+  const pending = [{ id: 4, extra: { at: T('2026-12-08T09:59') } }, { id: 5 }];
+  assert.deepEqual([...MM.syncPlan([], pending, now).cancel], []);
+});
+test('volet : retire les notifications des tâches faites, supprimées ou reportées', () => {
+  const now = T('2026-12-08T10:00');
+  const tasks = [
+    { id: 'retard', done: false, rec: null, rem: [{ id: 'a', at: T('2026-12-08T09:00') }] },
+    { id: 'faite', done: true, rec: null, rem: [{ id: 'b', at: T('2026-12-08T09:00') }] },
+    { id: 'reportee', done: false, rec: null, rem: [{ id: 'c', at: T('2026-12-08T11:00') }] },
+  ];
+  const nmap = { 10: 'retard', 11: 'faite', 12: 'reportee', 13: 'supprimee' };
+  const delivered = [10, 11, 12, 13, 99].map(id => ({ id }));
+  assert.deepEqual([...MM.deliveredToRemove(delivered, tasks, nmap, now)], [11, 12, 13]);
+});
+test('notification du téléphone : boutons sur les rappels de tâche, pas sur le récap', () => {
+  const at = T('2026-12-09T09:00');
+  const t = MM.toNative({ kind: 't', id: 1, taskId: 'a', at, title: 'Pain', body: 'Complet' }, 'rappels');
+  assert.equal(t.actionTypeId, 'rappel');
+  assert.equal(t.channelId, 'rappels');
+  assert.equal(t.largeBody, 'Complet');
+  assert.equal(t.schedule.at.getTime(), at);
+  assert.equal(t.schedule.allowWhileIdle, true);
+  assert.equal(t.extra.taskId, 'a');
+  const r = MM.toNative({ kind: 'recap', id: 2, at, title: 'Récap', body: 'Pain', inboxList: ['Pain'] }, 'rappels');
+  assert.equal(r.actionTypeId, undefined);
+  assert.equal(r.largeBody, undefined);
+});
 console.log(`\n${n} tests réussis`);

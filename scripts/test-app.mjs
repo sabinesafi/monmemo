@@ -11,8 +11,8 @@ const tick = () => new Promise(r => setTimeout(r, 20));
 
 // Démarre l'appli sur un faux téléphone. stored : texte enregistré sous la clé « monmemo »
 // (null = première utilisation). getFails : la lecture du stockage échoue.
-async function startApp({ stored = null, getFails = false, pending = [] } = {}) {
-  const log = { set: [], cancel: [], schedule: [] };
+async function startApp({ stored = null, getFails = false, pending = [], delivered = [] } = {}) {
+  const log = { set: [], cancel: [], schedule: [], removed: [] };
   const store = new Map(stored == null ? [] : [['monmemo', stored]]);
   const Preferences = {
     async get({ key }) { if (getFails) throw new Error('lecture'); return { value: store.has(key) ? store.get(key) : null }; },
@@ -22,8 +22,8 @@ async function startApp({ stored = null, getFails = false, pending = [] } = {}) 
     async getPending() { return { notifications: pending }; },
     async cancel({ notifications }) { log.cancel.push(...notifications); },
     async schedule({ notifications }) { log.schedule.push(...notifications); return {}; },
-    async getDeliveredNotifications() { return { notifications: [] }; },
-    async removeDeliveredNotificationsById() {},
+    async getDeliveredNotifications() { return { notifications: delivered }; },
+    async removeDeliveredNotificationsById({ ids }) { log.removed.push(...ids); },
     async checkPermissions() { return { display: 'granted' }; },
     async requestPermissions() { return { display: 'granted' }; },
     async checkExactNotificationSetting() { return { exact_alarm: 'granted' }; },
@@ -91,6 +91,21 @@ await test('données illisibles : l’import d’une sauvegarde remet tout en ma
   assert.equal(JSON.parse(app.store.get('monmemo')).tasks[0].title, 'Pain');
   assert.equal(app.log.schedule.filter(x => x.extra.k === 't').length, 1, 'le rappel de la sauvegarde est programmé');
   assert.ok(!app.html().includes("n'ont pas pu être lues"));
+});
+await test('démarrage : programme les rappels manquants et annule ceux d’une tâche disparue', async () => {
+  const at = Date.now() + 864e5;
+  const saved = JSON.stringify({ version: 1, tasks: [{ id: 'a', title: 'Pain', done: false, rem: [{ id: 'r', at }], rec: null }] });
+  const app = await startApp({ stored: saved, pending: [{ id: 42, extra: { k: 't', taskId: 'disparue', at } }] });
+  assert.deepEqual(app.log.cancel.map(x => x.id), [42]);
+  const reminders = app.log.schedule.filter(x => x.extra.k === 't');
+  assert.equal(reminders.length, 1);
+  assert.equal(reminders[0].title, 'Pain');
+  assert.equal(reminders[0].actionTypeId, 'rappel');
+});
+await test('démarrage : retire du volet la notification d’une tâche déjà faite', async () => {
+  const saved = JSON.stringify({ version: 1, nmap: { 7: 'a' }, tasks: [{ id: 'a', title: 'Pain', done: true, doneAt: Date.now(), rem: [{ id: 'r', at: Date.now() - 36e5 }], rec: null }] });
+  const app = await startApp({ stored: saved, delivered: [{ id: 7 }] });
+  assert.deepEqual(app.log.removed, [7]);
 });
 await test('première utilisation : l’appli démarre vide et enregistre normalement', async () => {
   const app = await startApp({ stored: null });

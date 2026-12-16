@@ -29,8 +29,10 @@ Le LISEZMOI.md décrit l'installation ; ce fichier ne donne que les conventions.
 ## Rappels
 
 Réconciliation : `MM.desiredNotifications(tasks, now)` calcule les notifications
-voulues, `doSync()` dans app.js annule les notifications en trop et programme
-les manquantes. La liste des tâches fait foi : on ne modifie jamais les
+voulues, `MM.syncPlan()` les compare à celles déjà programmées, et `doSync()`
+dans app.js ne fait qu'appliquer ce plan (annuler les notifications en trop,
+programmer les manquantes, retirer du volet celles que `MM.deliveredToRemove()`
+désigne). La liste des tâches fait foi : on ne modifie jamais les
 notifications directement, on modifie les tâches puis on resynchronise.
 
 ## Règles
