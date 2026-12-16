@@ -1,5 +1,5 @@
 // Tests de la logique de MonMémo (récurrences, rappels, récap). Lancer : npm test
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 
@@ -96,14 +96,15 @@ test('identifiants de notification : entiers 32 bits positifs et stables', () =>
 });
 test('import : sauvegarde valide acceptée, même avec un BOM', () => {
   const ok = JSON.stringify({ app: 'MonMémo', version: 1, tasks: [{ id: 'a', title: 'Pain', rem: [] }] });
-  assert.equal(MM.parseBackup(ok).tasks.length, 1);
-  assert.equal(MM.parseBackup('\uFEFF' + ok).tasks.length, 1);
+  assert.equal(MM.parseBackup(ok).data.tasks.length, 1);
+  assert.equal(MM.parseBackup('\uFEFF' + ok).data.tasks.length, 1);
 });
 test('import : fichiers invalides refusés', () => {
-  assert.equal(MM.parseBackup('pas du json'), null);
-  assert.equal(MM.parseBackup('{}'), null);
-  assert.equal(MM.parseBackup('null'), null);
-  assert.equal(MM.parseBackup(JSON.stringify({ tasks: [{ id: 1, title: 'x', rem: [] }] })), null);
+  assert.equal(MM.parseBackup('pas du json').state, 'bad');
+  assert.equal(MM.parseBackup('{}').state, 'bad');
+  assert.equal(MM.parseBackup('null').state, 'bad');
+  assert.equal(MM.parseBackup('[]').state, 'bad');
+  assert.equal(MM.parseBackup(JSON.stringify({ tasks: [{ id: 1, title: 'x', rem: [] }] })).state, 'bad');
 });
 test('import : le sélecteur de fichier ne filtre pas par type', () => {
   const html = readFileSync(new URL('../www/index.html', import.meta.url), 'utf8');
@@ -166,4 +167,79 @@ test('notification du téléphone : boutons sur les rappels de tâche, pas sur l
   assert.equal(r.actionTypeId, undefined);
   assert.equal(r.largeBody, undefined);
 });
+
+// ---------- Format des données et migrations ----------
+const v = (version, extra = {}) => ({ version, tasks: [{ id: 'a', title: 'Pain', rem: [] }], ...extra });
+test('migration : données au format actuel lues telles quelles', () => {
+  const r = MM.migrate(v(MM.FORMAT_VERSION));
+  assert.equal(r.state, 'ok');
+  assert.equal(r.from, MM.FORMAT_VERSION);
+  assert.equal(r.data.tasks[0].title, 'Pain');
+});
+test('migration : données sans numéro de format lues comme du format 1', () => {
+  const o = v(1); delete o.version;
+  const r = MM.migrate(o);
+  assert.equal(r.state, 'ok');
+  assert.equal(r.from, 1);
+  assert.equal(r.data.version, MM.FORMAT_VERSION);
+});
+test('migration : les étapes s’enchaînent dans l’ordre jusqu’au format visé', () => {
+  const steps = {
+    1: o => { o.trace = ['1→2']; return o; },
+    2: o => { o.trace.push('2→3'); o.tasks.forEach(t => { t.tags = []; }); return o; },
+  };
+  const r = MM.migrate(v(1), steps, 3);
+  assert.equal(r.state, 'ok');
+  assert.equal(r.from, 1);
+  assert.equal(r.data.version, 3);
+  assert.equal(r.data.trace.join(' '), '1→2 2→3');
+  assert.equal(r.data.tasks[0].tags.length, 0);
+  // Déjà au format 2 : seule la 2e étape s'applique.
+  assert.equal(MM.migrate(v(2, { trace: [] }), steps, 3).data.trace.join(' '), '2→3');
+});
+test('migration : l’objet d’origine n’est pas modifié', () => {
+  const o = v(1);
+  MM.migrate(o, { 1: d => { d.tasks[0].title = 'Changé'; return d; } }, 2);
+  assert.equal(o.tasks[0].title, 'Pain');
+  assert.equal(o.version, 1);
+});
+test('migration : données d’une version plus récente de l’appli signalées, pas lues', () => {
+  const r = MM.migrate(v(MM.FORMAT_VERSION + 1));
+  assert.equal(r.state, 'newer');
+  assert.equal(r.data, undefined);
+  assert.equal(MM.readStored(JSON.stringify(v(MM.FORMAT_VERSION + 1))).state, 'newer');
+  assert.equal(MM.parseBackup(JSON.stringify(v(MM.FORMAT_VERSION + 1))).state, 'newer');
+});
+test('migration : numéro de format invalide, étape manquante ou en échec = illisible', () => {
+  for (const bad of [0, -1, 1.5, '1', true]) assert.equal(MM.migrate(v(bad)).state, 'bad', String(bad));
+  assert.equal(MM.migrate(v(1), {}, 2).state, 'bad');
+  assert.equal(MM.migrate(v(1), { 1: () => { throw new Error('x'); } }, 2).state, 'bad');
+  assert.equal(MM.migrate(v(1), { 1: () => ({ version: 2 }) }, 2).state, 'bad', 'résultat sans tâches');
+});
+test('migration : chaque étape prévue existe, de 1 jusqu’au format actuel', () => {
+  for (let k = 1; k < MM.FORMAT_VERSION; k++) assert.equal(typeof MM.MIGRATIONS[k], 'function', `étape ${k}→${k + 1}`);
+});
+// Les exemples de scripts/fixtures/ représentent des sauvegardes réelles de chaque format :
+// l'appli doit toujours savoir les lire, et en tirer des rappels.
+const fixtures = readdirSync(new URL('./fixtures/', import.meta.url)).filter(f => f.endsWith('.json'));
+test('anciennes données : il y a un exemple de sauvegarde et de téléphone pour chaque format', () => {
+  for (let k = 1; k <= MM.FORMAT_VERSION; k++) {
+    assert.ok(fixtures.includes(`sauvegarde-v${k}.json`), `sauvegarde-v${k}.json manquant`);
+    assert.ok(fixtures.includes(`telephone-v${k}.json`), `telephone-v${k}.json manquant`);
+  }
+});
+for (const f of fixtures) {
+  test(`anciennes données : ${f} reste lisible et donne des rappels`, () => {
+    const text = readFileSync(new URL('./fixtures/' + f, import.meta.url), 'utf8');
+    const r = f.startsWith('sauvegarde') ? MM.parseBackup(text) : MM.readStored(text);
+    assert.equal(r.state, 'ok');
+    assert.equal(r.data.version, MM.FORMAT_VERSION);
+    assert.equal(r.data.tasks.length, JSON.parse(text).tasks.length, 'aucune tâche perdue');
+    const now = T('2026-12-16T12:00');
+    r.data.tasks.forEach(t => MM.norm(t, now));
+    const want = MM.desiredNotifications(r.data.tasks, now);
+    assert.ok(want.some(w => w.kind === 't'), 'au moins un rappel programmé');
+    assert.ok(want.every(w => Number.isFinite(w.at) && w.title), 'rappels complets');
+  });
+}
 console.log(`\n${n} tests réussis`);

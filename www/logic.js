@@ -179,12 +179,44 @@
     };
   }
 
-  // Lit le texte d'un fichier de sauvegarde. Renvoie l'objet si c'est une sauvegarde
-  // MonMémo valide, sinon null. Tolère un BOM en tête (ajouté par certaines applis mail).
+  // ---------- Format des données et migrations ----------
+  // FORMAT_VERSION : numéro du format des données (stockage du téléphone et sauvegardes).
+  // Pour changer le format : passer FORMAT_VERSION à N+1, ajouter MIGRATIONS[N] qui transforme
+  // des données au format N en données au format N+1, et ajouter dans scripts/fixtures/
+  // un exemple de sauvegarde au format N+1 (les anciens exemples ne sont jamais supprimés).
+  const FORMAT_VERSION = 1;
+  const MIGRATIONS = {
+    // 1: o => { … ; return o; },   // format 1 → format 2
+  };
+
+  // Met des données lues (objet JSON) au format actuel, sans modifier l'objet reçu.
+  // 'ok' : data au format actuel, from = format d'origine ;
+  // 'newer' : données d'une version plus récente de l'appli, qu'on ne sait pas lire sans risque ;
+  // 'bad' : illisible (numéro de format invalide, migration en échec, forme incorrecte).
+  // Les données sans numéro de format sont lues comme du format 1 (le seul qui ait existé sans lui).
+  function migrate(o, migrations = MIGRATIONS, target = FORMAT_VERSION) {
+    if (!o || typeof o !== 'object' || Array.isArray(o)) return { state: 'bad' };
+    const from = o.version == null ? 1 : o.version;
+    if (!Number.isInteger(from) || from < 1) return { state: 'bad' };
+    if (from > target) return { state: 'newer', from };
+    let d = JSON.parse(JSON.stringify(o));
+    try {
+      for (let v = from; v < target; v++) {
+        if (typeof migrations[v] !== 'function') return { state: 'bad' };
+        d = migrations[v](d);
+        d.version = v + 1;
+      }
+    } catch (e) { return { state: 'bad' }; }
+    d.version = target;
+    return isValidData(d) ? { state: 'ok', data: d, from } : { state: 'bad' };
+  }
+
+  // Lit le texte d'un fichier de sauvegarde. Tolère un BOM en tête (ajouté par certaines
+  // applis mail). Renvoie { state: 'ok', data } (au format actuel), ou l'état 'newer' ou 'bad'.
   function parseBackup(text) {
     let o;
-    try { o = JSON.parse(String(text).replace(/^\uFEFF/, '')); } catch (e) { return null; }
-    return isValidData(o) ? o : null;
+    try { o = JSON.parse(String(text).replace(/^\uFEFF/, '')); } catch (e) { return { state: 'bad' }; }
+    return migrate(o);
   }
   // Le contenu a-t-il la forme des données MonMémo (sauvegarde ou stockage du téléphone) ?
   function isValidData(o) {
@@ -194,14 +226,15 @@
 
   // Lit le texte enregistré dans le téléphone au démarrage.
   // 'empty' : rien d'enregistré (première utilisation) ; 'ok' : données lisibles ;
-  // 'bad' : il y a quelque chose mais c'est illisible. Dans ce cas l'appli ne doit
-  // surtout pas repartir de zéro et réécrire par-dessus.
+  // 'bad' : il y a quelque chose mais c'est illisible ; 'newer' : écrit par une version
+  // plus récente de l'appli. Dans ces deux cas l'appli ne doit surtout pas repartir
+  // de zéro et réécrire par-dessus. Si 'ok', data est au format actuel (migré si besoin).
   function readStored(raw) {
     if (raw == null || raw === '') return { state: 'empty' };
     let o;
     try { o = JSON.parse(raw); } catch (e) { return { state: 'bad' }; }
-    return isValidData(o) ? { state: 'ok', data: o } : { state: 'bad' };
+    return migrate(o);
   }
 
-  root.MM = { H, D, WD, DEFAULT_TIME, pad, mid, iso, hm, at, matches, occAfter, anchorFor, recLabel, norm, status, overAt, nextAt, overdueAt, markDone, postpone, nid, desiredNotifications, syncPlan, deliveredToRemove, toNative, parseBackup, isValidData, readStored };
+  root.MM = { FORMAT_VERSION, MIGRATIONS, migrate, H, D, WD, DEFAULT_TIME, pad, mid, iso, hm, at, matches, occAfter, anchorFor, recLabel, norm, status, overAt, nextAt, overdueAt, markDone, postpone, nid, desiredNotifications, syncPlan, deliveredToRemove, toNative, parseBackup, isValidData, readStored };
 })(typeof window !== 'undefined' ? window : globalThis);

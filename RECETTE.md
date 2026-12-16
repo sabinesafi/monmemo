@@ -157,3 +157,14 @@ Si un jour le bandeau « Tes tâches n'ont pas pu être lues » apparaît en hau
 - [ ] 11.3 S'il revient : importer la dernière sauvegarde (point 5.2). Le bandeau disparaît
       et les tâches de la sauvegarde sont là. Prévenir Claude dans tous les cas :
       une copie des données illisibles est gardée dans le téléphone.
+
+### 13. Données d'une version plus récente (cas rare, ne pas provoquer)
+
+Cela ne peut arriver que si une version plus ancienne de MonMémo est réinstallée
+par-dessus une plus récente, ou si une sauvegarde faite par une version plus récente est importée.
+
+- [ ] 13.1 Si le bandeau « Tes tâches ont été enregistrées par une version plus récente
+      de MonMémo » apparaît : ne rien créer ni modifier, réinstaller la dernière version
+      et prévenir Claude. Rien n'est effacé, les rappels déjà programmés continuent d'arriver.
+- [ ] 13.2 Si l'import affiche « Cette sauvegarde vient d'une version plus récente de MonMémo » :
+      rien n'a été remplacé. Installer d'abord la dernière version de l'appli, puis réimporter.

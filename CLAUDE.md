@@ -48,8 +48,13 @@ notifications directement, on modifie les tâches puis on resynchronise.
 - Factoriser à partir de la 3e répétition ; la lisibilité passe avant la concision.
 - Couleurs : bleu-violet pour les actions (`--pri`), violet pour les tâches non
   honorées (`--late`). Jamais de rouge ni d'orange.
-- Données stockées avec `version: 1`. Tout changement de format exige une
-  migration testée (les sauvegardes existantes doivent rester lisibles).
+- Format des données : `MM.FORMAT_VERSION` dans logic.js (stockage et sauvegardes).
+  Tout changement de format : passer à N+1, ajouter `MM.MIGRATIONS[N]` (format N → N+1)
+  avec ses tests, et ajouter `scripts/fixtures/sauvegarde-vN+1.json` et
+  `telephone-vN+1.json`. Ne jamais modifier ni supprimer les exemples existants :
+  `npm test` vérifie que toutes les anciennes sauvegardes restent lisibles.
+- Des données d'un format plus récent que l'appli ne sont jamais lues ni écrasées
+  (bandeau au démarrage, refus à l'import).
 
 ## Mode de travail
 

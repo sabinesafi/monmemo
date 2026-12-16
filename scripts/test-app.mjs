@@ -11,7 +11,8 @@ const tick = () => new Promise(r => setTimeout(r, 20));
 
 // Démarre l'appli sur un faux téléphone. stored : texte enregistré sous la clé « monmemo »
 // (null = première utilisation). getFails : la lecture du stockage échoue.
-async function startApp({ stored = null, getFails = false, pending = [], delivered = [], fail = {} } = {}) {
+// format : simule une future version de l'appli { version, migrations } (format des données).
+async function startApp({ stored = null, getFails = false, pending = [], delivered = [], fail = {}, format = null } = {}) {
   const log = { set: [], cancel: [], schedule: [], removed: [] };
   const store = new Map(stored == null ? [] : [['monmemo', stored]]);
   const Preferences = {
@@ -47,7 +48,14 @@ async function startApp({ stored = null, getFails = false, pending = [], deliver
   ctx.addEventListener = (type, fn) => { winHandlers[type] = fn; };
   ctx.window = ctx.globalThis = ctx;
   vm.createContext(ctx);
-  vm.runInContext(src('logic.js'), ctx);
+  let logic = src('logic.js');
+  if (format) {
+    const line = /const FORMAT_VERSION = \d+;/;
+    assert.ok(line.test(logic), 'FORMAT_VERSION introuvable dans logic.js');
+    logic = logic.replace(line, `const FORMAT_VERSION = ${format.version};`);
+  }
+  vm.runInContext(logic, ctx);
+  if (format) Object.assign(ctx.MM.MIGRATIONS, format.migrations);
   vm.runInContext(src('app.js'), ctx);
   for (let i = 0; i < 5; i++) await tick();
   // Simule le choix d'un fichier de sauvegarde puis « Remplacer mes données ».
@@ -153,6 +161,54 @@ await test('première utilisation : l’appli démarre vide et enregistre normal
   const app = await startApp({ stored: null });
   assert.ok(app.log.set.includes('monmemo'));
   assert.ok(!app.html().includes("n'ont pas pu être lues"));
+});
+
+
+// ---------- Format des données et migrations ----------
+const FUTURE = { version: 2, migrations: { 1: o => { o.tasks.forEach(t => { t.migree = true; }); return o; } } };
+await test('ancien format au démarrage : données migrées, enregistrées, et copie de l’original gardée', async () => {
+  const old = oneTask();
+  const app = await startApp({ stored: old, format: FUTURE });
+  const saved = JSON.parse(app.store.get('monmemo'));
+  assert.equal(saved.version, 2);
+  assert.equal(saved.tasks[0].migree, true);
+  assert.equal(app.store.get('monmemo-avant-migration'), old, 'copie exacte de l’original');
+  assert.equal(app.log.schedule.filter(x => x.extra.k === 't').length, 1, 'les rappels restent programmés');
+  assert.ok(!app.html().includes("n'ont pas pu être lues"));
+});
+await test('format actuel au démarrage : pas de copie avant migration', async () => {
+  const app = await startApp({ stored: oneTask() });
+  assert.ok(!app.store.has('monmemo-avant-migration'));
+  assert.equal(JSON.parse(app.store.get('monmemo')).version, 1);
+});
+await test('données d’une version plus récente au démarrage : rien n’est écrit ni annulé, un bandeau le dit', async () => {
+  const newer = JSON.stringify({ version: 99, tasks: [{ id: 'a', title: 'Pain', rem: [] }] });
+  const app = await startApp({ stored: newer, pending: [pendingReminder] });
+  assert.deepEqual(app.log.set, []);
+  assert.deepEqual(app.log.cancel, []);
+  assert.equal(app.store.get('monmemo'), newer);
+  assert.ok(app.html().includes('version plus récente'));
+  assert.ok(!app.html().includes("n'ont pas pu être lues"), 'pas le message des données abîmées');
+});
+await test('données d’une version plus récente : l’import d’une sauvegarde remet tout en marche', async () => {
+  const app = await startApp({ stored: JSON.stringify({ version: 99, tasks: [] }) });
+  await app.importBackup(oneTask());
+  assert.equal(JSON.parse(app.store.get('monmemo')).tasks[0].title, 'Pain');
+  assert.ok(!app.html().includes('version plus récente'));
+});
+await test('import d’une sauvegarde d’une version plus récente : refusée avec un message clair', async () => {
+  const app = await startApp({ stored: oneTask() });
+  await app.handlersChange({ text: async () => JSON.stringify({ app: 'MonMémo', version: 99, tasks: [] }) });
+  assert.ok(app.html().includes('version plus récente'));
+  assert.ok(!app.html().includes('Importer cette sauvegarde'));
+});
+await test('import d’une sauvegarde d’un ancien format : migrée avant d’être utilisée', async () => {
+  const app = await startApp({ stored: oneTask(), format: FUTURE });
+  await app.importBackup(JSON.stringify({ app: 'MonMémo', version: 1, tasks: [{ id: 'b', title: 'Lait', done: false, rem: [], rec: null }] }));
+  const saved = JSON.parse(app.store.get('monmemo'));
+  assert.equal(saved.version, 2);
+  assert.equal(saved.tasks[0].title, 'Lait');
+  assert.equal(saved.tasks[0].migree, true);
 });
 
 console.log(`\n${n} tests réussis`);

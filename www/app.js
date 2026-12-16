@@ -10,6 +10,7 @@ const Share = window.capacitorShare && window.capacitorShare.Share;
 const native = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const KEY = 'monmemo';
 const KEY_BAD = 'monmemo-illisible'; // copie des données illisibles, gardée à part
+const KEY_PREV = 'monmemo-avant-migration'; // copie des données telles qu'avant la dernière migration
 const CHANNEL = 'rappels';
 
 const now = () => Date.now();
@@ -20,31 +21,39 @@ const fdate = t => new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'nu
 const dayLabel = t => { const k = Math.round((mid(t) - mid(now())) / D); return k === 0 ? "Aujourd'hui" : k === 1 ? 'Demain' : k === -1 ? 'Hier' : fdate(t); };
 const when = t => dayLabel(t) + ' ' + hm(t);
 
-let data = { version: 1, lists: [{ id: 'ma-liste', name: 'Ma liste' }], tasks: [], nmap: {} };
+let data = { version: MM.FORMAT_VERSION, lists: [{ id: 'ma-liste', name: 'Ma liste' }], tasks: [], nmap: {} };
 let draft = null, undoSnap = null, toastTimer = null;
-const st = { view: 'home', menu: false, dlg: null, toast: null, notifOff: false, exactOff: false, isBg: false, resumedAt: 0, startedAt: Date.now(), loadFailed: false, syncFailed: false, channelFailed: false };
+const st = { view: 'home', menu: false, dlg: null, toast: null, notifOff: false, exactOff: false, isBg: false, resumedAt: 0, startedAt: Date.now(), loadFailed: false, loadNewer: false, syncFailed: false, channelFailed: false };
 const byId = id => data.tasks.find(t => t.id === id);
 
 // ---------- Stockage ----------
 // Si les données n'ont pas pu être lues, l'appli n'écrit plus rien et ne touche pas aux
 // rappels (st.loadFailed), jusqu'à un import de sauvegarde : rien n'est perdu.
+// Même chose si elles viennent d'une version plus récente de l'appli (st.loadNewer).
+// Des données d'un ancien format sont mises au format actuel (MM.migrate) ; une copie
+// de l'original est gardée à part avant qu'elles soient réécrites.
 async function load() {
   let raw;
   try { raw = Pref ? (await Pref.get({ key: KEY })).value : localStorage.getItem(KEY); }
   catch (e) { console.error('Lecture impossible', e); st.loadFailed = true; }
   if (!st.loadFailed) {
     const r = MM.readStored(raw);
-    if (r.state === 'ok') data = Object.assign(data, r.data);
-    if (r.state === 'bad') { st.loadFailed = true; await keepBadCopy(raw); }
+    if (r.state === 'ok') {
+      if (r.from < MM.FORMAT_VERSION) await keepCopy(KEY_PREV, raw);
+      data = Object.assign(data, r.data);
+    }
+    if (r.state === 'newer') { st.loadFailed = true; st.loadNewer = true; }
+    if (r.state === 'bad') { st.loadFailed = true; await keepCopy(KEY_BAD, raw); }
   }
   data.nmap = data.nmap || {};
 }
-async function keepBadCopy(raw) {
-  try { if (Pref) await Pref.set({ key: KEY_BAD, value: raw }); else localStorage.setItem(KEY_BAD, raw); }
+async function keepCopy(key, raw) {
+  try { if (Pref) await Pref.set({ key, value: raw }); else localStorage.setItem(key, raw); }
   catch (e) { console.error('Copie impossible', e); }
 }
 async function persist() {
   if (st.loadFailed) { toast("Non enregistré : tes tâches n'ont pas pu être lues au démarrage."); return; }
+  data.version = MM.FORMAT_VERSION;
   const raw = JSON.stringify(data);
   try { if (Pref) await Pref.set({ key: KEY, value: raw }); else localStorage.setItem(KEY, raw); }
   catch (e) { toast("Impossible d'enregistrer : " + e.message); }
@@ -168,7 +177,8 @@ function homeHtml() {
   if (last) days += '</ul>';
   const head = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).format(t0);
   const banners = (st.syncFailed || st.channelFailed ? `<div class="banner"><span><b>Les rappels n'ont pas pu être mis à jour.</b> Certains risquent de ne pas arriver.</span><button class="btn" data-act="retry-sync">Réessayer</button></div>` : '')
-    + (st.loadFailed ? `<div class="banner"><span><b>Tes tâches n'ont pas pu être lues.</b> Rien n'a été effacé et tes rappels restent programmés. Ferme complètement l'appli et rouvre-la. Si ce message revient, importe ta dernière sauvegarde (menu ⋮).</span></div>` : '')
+    + (st.loadNewer ? `<div class="banner"><span><b>Tes tâches ont été enregistrées par une version plus récente de MonMémo.</b> Cette version ne sait pas les lire : rien n'a été effacé et tes rappels restent programmés. Réinstalle la version la plus récente, ou préviens Claude.</span></div>` : '')
+    + (st.loadFailed && !st.loadNewer ? `<div class="banner"><span><b>Tes tâches n'ont pas pu être lues.</b> Rien n'a été effacé et tes rappels restent programmés. Ferme complètement l'appli et rouvre-la. Si ce message revient, importe ta dernière sauvegarde (menu ⋮).</span></div>` : '')
     + (st.notifOff ? `<div class="banner"><span><b>Notifications désactivées.</b> Tu ne recevras pas tes rappels. Active-les dans Paramètres › Applications › MonMémo › Notifications.</span><button class="btn" data-act="perm-notif">Autoriser</button></div>` : '')
     + (st.exactOff ? `<div class="banner"><span><b>Alarmes exactes désactivées.</b> Tes rappels risquent d'arriver en retard.</span><button class="btn" data-act="perm-exact">Ouvrir le réglage</button></div>` : '');
   const body = open.length ? `<h2 class="sh late">Non honorées <span class="n">${over.length}</span></h2>${over.length ? `<ul>${over.map(t => row(t, 'over')).join('')}</ul>` : '<p class="empty">Rien en retard.</p>'}
@@ -279,7 +289,7 @@ function render() {
 
 // ---------- Export / import ----------
 async function doExport() {
-  const obj = { app: 'MonMémo', version: 1, exportedAt: new Date().toISOString(), lists: data.lists, tasks: data.tasks };
+  const obj = { app: 'MonMémo', version: MM.FORMAT_VERSION, exportedAt: new Date().toISOString(), lists: data.lists, tasks: data.tasks };
   const json = JSON.stringify(obj, null, 1);
   const name = `MonMemo-sauvegarde-${iso(now())}.json`;
   if (!FS || !Share || !native) { toast("L'export fonctionne dans l'app installée."); return; }
@@ -293,9 +303,10 @@ async function readImport(file) {
   let text;
   try { text = await file.text(); }
   catch (e) { toast('Impossible de lire ce fichier : ' + (e && e.message)); return; }
-  const o = MM.parseBackup(text);
-  if (!o) { toast("Ce fichier n'est pas une sauvegarde MonMémo valide."); return; }
-  pendingImport = o;
+  const r = MM.parseBackup(text);
+  if (r.state === 'newer') { toast("Cette sauvegarde vient d'une version plus récente de MonMémo. Installe d'abord la dernière version de l'appli."); return; }
+  if (r.state !== 'ok') { toast("Ce fichier n'est pas une sauvegarde MonMémo valide."); return; }
+  const o = pendingImport = r.data;
   st.dlg = { k: 'import', count: o.tasks.length, when: o.exportedAt ? 'le ' + fdate(new Date(o.exportedAt).getTime()) : '' };
   paint();
 }
@@ -335,7 +346,7 @@ document.addEventListener('click', e => {
     case 'export': st.menu = false; paint(); return doExport();
     case 'import': st.menu = false; paint(); { const f = document.getElementById('impFile'); f.value = ''; f.click(); } return;
     case 'import-ok':
-      if (pendingImport) { st.loadFailed = false; snap(); data.tasks = pendingImport.tasks; data.lists = pendingImport.lists || data.lists; pendingImport = null; }
+      if (pendingImport) { st.loadFailed = st.loadNewer = false; snap(); data.tasks = pendingImport.tasks; data.lists = pendingImport.lists || data.lists; pendingImport = null; }
       st.dlg = null; st.view = 'home'; toast('Sauvegarde importée.', true); return commit();
     case 'perm-notif': return checkPerms(true);
     case 'perm-exact': return LN && LN.changeExactNotificationSetting().then(() => checkPerms(false)).catch(e => toast("Impossible d'ouvrir le réglage : " + (e && e.message)));
