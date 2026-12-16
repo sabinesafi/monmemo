@@ -12,7 +12,8 @@ const tick = () => new Promise(r => setTimeout(r, 20));
 // Démarre l'appli sur un faux téléphone. stored : texte enregistré sous la clé « monmemo »
 // (null = première utilisation). getFails : la lecture du stockage échoue.
 // format : simule une future version de l'appli { version, migrations } (format des données).
-async function startApp({ stored = null, getFails = false, pending = [], delivered = [], fail = {}, format = null } = {}) {
+// docs : fichiers déjà présents dans Documents/ du téléphone (chemin → contenu).
+async function startApp({ stored = null, getFails = false, pending = [], delivered = [], fail = {}, format = null, docs = {} } = {}) {
   const log = { set: [], cancel: [], schedule: [], removed: [] };
   const store = new Map(stored == null ? [] : [['monmemo', stored]]);
   const Preferences = {
@@ -32,6 +33,13 @@ async function startApp({ stored = null, getFails = false, pending = [], deliver
     async registerActionTypes() {}, addListener() {},
   };
   const App = { addListener() {}, async minimizeApp() {} };
+  const documents = new Map(Object.entries(docs));
+  const inDocs = directory => assert.equal(directory, 'DOCUMENTS', 'copie automatique : dossier Documents');
+  const Filesystem = {
+    async writeFile({ path, data, directory }) { inDocs(directory); if (fail.write) throw new Error('écriture'); documents.set(path, data); return { uri: 'file://' + path }; },
+    async readdir({ path, directory }) { inDocs(directory); return { files: [...documents.keys()].filter(k => k.startsWith(path + '/')).map(k => ({ name: k.slice(path.length + 1) })) }; },
+    async deleteFile({ path, directory }) { inDocs(directory); documents.delete(path); },
+  };
   const els = new Map();
   const handlers = {}, winHandlers = {};
   const el = id => { if (!els.has(id)) els.set(id, { id, innerHTML: '', value: '', focus() {}, click() {} }); return els.get(id); };
@@ -43,6 +51,7 @@ async function startApp({ stored = null, getFails = false, pending = [], deliver
     capacitorPreferences: { Preferences },
     capacitorLocalNotifications: { LocalNotifications },
     capacitorApp: { App },
+    capacitorFilesystemPluginCapacitor: { Filesystem },
     document: { getElementById: el, addEventListener(type, fn) { handlers[type] = fn; } },
   };
   ctx.addEventListener = (type, fn) => { winHandlers[type] = fn; };
@@ -72,7 +81,7 @@ async function startApp({ stored = null, getFails = false, pending = [], deliver
     for (let i = 0; i < 5; i++) await tick();
   }
   const handlersChange = async file => { await handlers.change({ target: { id: 'impFile', files: [file] } }); await tick(); };
-  return { log, store, importBackup, press, handlersChange, fail, winHandlers, html: () => el('view').innerHTML + el('toast').innerHTML };
+  return { log, store, documents, importBackup, press, handlersChange, fail, winHandlers, html: () => el('view').innerHTML + el('toast').innerHTML };
 }
 
 let n = 0;
@@ -209,6 +218,41 @@ await test('import d’une sauvegarde d’un ancien format : migrée avant d’�
   assert.equal(saved.version, 2);
   assert.equal(saved.tasks[0].title, 'Lait');
   assert.equal(saved.tasks[0].migree, true);
+});
+
+
+// ---------- Copie automatique dans Documents/MonMemo ----------
+const todayFile = () => {
+  const d = new Date(); const p = x => String(x).padStart(2, '0');
+  return `MonMemo/MonMemo-auto-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}.json`;
+};
+await test('copie automatique : après un enregistrement, la copie du jour se relit à l’import', async () => {
+  const app = await startApp({ stored: oneTask() });
+  const r = app.documents.get(todayFile());
+  assert.ok(r, 'la copie du jour existe');
+  const o = JSON.parse(r);
+  assert.equal(o.app, 'MonMémo');
+  assert.equal(o.tasks[0].title, 'Pain');
+});
+await test('copie automatique : garde les 7 plus récentes et ne touche pas aux autres fichiers', async () => {
+  const docs = { 'MonMemo/notes.txt': 'à moi', 'MonMemo/MonMemo-sauvegarde-2026-01-01.json': '{}' };
+  for (let i = 1; i <= 8; i++) docs[`MonMemo/MonMemo-auto-2000-01-0${i}.json`] = '{}';
+  const app = await startApp({ stored: oneTask(), docs });
+  const autos = [...app.documents.keys()].filter(k => k.includes('-auto-')).sort();
+  assert.equal(autos.length, 7);
+  assert.ok(autos.includes(todayFile()));
+  assert.ok(!autos.includes('MonMemo/MonMemo-auto-2000-01-02.json'), 'les plus anciennes sont supprimées');
+  assert.equal(app.documents.get('MonMemo/notes.txt'), 'à moi');
+  assert.ok(app.documents.has('MonMemo/MonMemo-sauvegarde-2026-01-01.json'));
+});
+await test('copie automatique : rien n’est écrit quand les données n’ont pas pu être lues', async () => {
+  const app = await startApp({ stored: 'pas du json', docs: { 'MonMemo/MonMemo-auto-2000-01-01.json': '{}' } });
+  assert.deepEqual([...app.documents.keys()], ['MonMemo/MonMemo-auto-2000-01-01.json']);
+});
+await test('copie automatique impossible : un message le dit, les données restent enregistrées', async () => {
+  const app = await startApp({ stored: oneTask(), fail: { write: true } });
+  assert.ok(app.html().includes('Copie automatique impossible'));
+  assert.ok(app.log.set.includes('monmemo'));
 });
 
 console.log(`\n${n} tests réussis`);

@@ -23,7 +23,7 @@ const when = t => dayLabel(t) + ' ' + hm(t);
 
 let data = { version: MM.FORMAT_VERSION, lists: [{ id: 'ma-liste', name: 'Ma liste' }], tasks: [], nmap: {} };
 let draft = null, undoSnap = null, toastTimer = null;
-const st = { view: 'home', menu: false, dlg: null, toast: null, notifOff: false, exactOff: false, isBg: false, resumedAt: 0, startedAt: Date.now(), loadFailed: false, loadNewer: false, syncFailed: false, channelFailed: false };
+const st = { view: 'home', menu: false, dlg: null, toast: null, notifOff: false, exactOff: false, isBg: false, resumedAt: 0, startedAt: Date.now(), loadFailed: false, loadNewer: false, syncFailed: false, channelFailed: false, backupWarned: false };
 const byId = id => data.tasks.find(t => t.id === id);
 
 // ---------- Stockage ----------
@@ -56,7 +56,31 @@ async function persist() {
   data.version = MM.FORMAT_VERSION;
   const raw = JSON.stringify(data);
   try { if (Pref) await Pref.set({ key: KEY, value: raw }); else localStorage.setItem(KEY, raw); }
-  catch (e) { toast("Impossible d'enregistrer : " + e.message); }
+  catch (e) { toast("Impossible d'enregistrer : " + e.message); return; }
+  autoBackup();
+}
+
+// ---------- Copie automatique dans le téléphone (Documents/MonMemo) ----------
+// Après chaque enregistrement réussi, la copie du jour est réécrite, puis les copies au-delà
+// des MM.AUTO_KEEP plus récentes sont supprimées. Ces fichiers restent si l'appli est
+// désinstallée, et se relisent avec « Importer une sauvegarde ». Un échec est signalé
+// une fois par lancement de l'appli, au lieu de se taire.
+let backupChain = Promise.resolve();
+function autoBackup() {
+  if (!FS || !native) return backupChain;
+  const t = now(), json = JSON.stringify(MM.backupObject(data, t), null, 1);
+  backupChain = backupChain.then(() => writeAutoBackup(MM.autoBackupName(t), json)).catch(e => {
+    console.error('copie automatique', e);
+    if (!st.backupWarned) { st.backupWarned = true; toast('Copie automatique impossible : ' + (e && e.message)); }
+  });
+  return backupChain;
+}
+async function writeAutoBackup(name, json) {
+  const dir = MM.AUTO_DIR;
+  await FS.writeFile({ path: dir + '/' + name, data: json, directory: 'DOCUMENTS', encoding: 'utf8', recursive: true });
+  const { files } = await FS.readdir({ path: dir, directory: 'DOCUMENTS' });
+  const names = files.map(f => typeof f === 'string' ? f : f.name);
+  for (const old of MM.autoBackupsToDelete(names)) await FS.deleteFile({ path: dir + '/' + old, directory: 'DOCUMENTS' });
 }
 function commit() { data.tasks.forEach(t => MM.norm(t, now())); persist(); scheduleSync(); render(); }
 
@@ -289,8 +313,7 @@ function render() {
 
 // ---------- Export / import ----------
 async function doExport() {
-  const obj = { app: 'MonMémo', version: MM.FORMAT_VERSION, exportedAt: new Date().toISOString(), lists: data.lists, tasks: data.tasks };
-  const json = JSON.stringify(obj, null, 1);
+  const json = JSON.stringify(MM.backupObject(data, now()), null, 1);
   const name = `MonMemo-sauvegarde-${iso(now())}.json`;
   if (!FS || !Share || !native) { toast("L'export fonctionne dans l'app installée."); return; }
   try {

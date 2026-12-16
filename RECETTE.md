@@ -168,3 +168,26 @@ par-dessus une plus récente, ou si une sauvegarde faite par une version plus r�
       et prévenir Claude. Rien n'est effacé, les rappels déjà programmés continuent d'arriver.
 - [ ] 13.2 Si l'import affiche « Cette sauvegarde vient d'une version plus récente de MonMémo » :
       rien n'a été remplacé. Installer d'abord la dernière version de l'appli, puis réimporter.
+
+### 14. Copie automatique dans le téléphone
+
+MonMémo écrit lui-même une copie de tes données, une par jour où quelque chose change,
+dans le dossier Documents/MonMemo du téléphone. Il garde les 7 plus récentes.
+
+- [ ] 14.1 Modifier une tâche « Test », puis ouvrir l'appli « Mes fichiers » ›
+      Stockage interne › Documents › MonMemo : un fichier `MonMemo-auto-AAAA-MM-JJ.json`
+      à la date du jour est présent.
+- [ ] 14.2 Menu ⋮ › « Importer une sauvegarde », choisir ce fichier : la fenêtre
+      « Importer cette sauvegarde ? » annonce le bon nombre de tâches. Appuyer sur « Annuler ».
+- [ ] 14.3 Aucun message « Copie automatique impossible » ne s'affiche à l'ouverture de l'appli.
+
+### 15. Sauvegarde Google d'Android
+
+Android copie aussi les données de MonMémo vers ton compte Google, environ une fois par jour
+(téléphone inactif, en Wi-Fi). Seule la dernière copie est gardée. Elle est remise en place
+automatiquement quand l'appli est réinstallée, ou sur un nouveau téléphone.
+
+- [ ] 15.1 Dans les Paramètres du téléphone, la sauvegarde Google est activée
+      (Claude donne le chemin exact, qui peut varier selon la version d'Android).
+- [ ] 15.2 Remise en place de la sauvegarde Google : test à faire une fois, pas à pas avec Claude
+      (il demande l'ordinateur et le câble USB).

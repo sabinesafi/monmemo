@@ -236,5 +236,22 @@
     return migrate(o);
   }
 
-  root.MM = { FORMAT_VERSION, MIGRATIONS, migrate, H, D, WD, DEFAULT_TIME, pad, mid, iso, hm, at, matches, occAfter, anchorFor, recLabel, norm, status, overAt, nextAt, overdueAt, markDone, postpone, nid, desiredNotifications, syncPlan, deliveredToRemove, toNative, parseBackup, isValidData, readStored };
+  // ---------- Sauvegardes ----------
+  // Contenu d'un fichier de sauvegarde (export manuel et copie automatique) : lisible par parseBackup.
+  function backupObject(d, t) {
+    return { app: 'MonMémo', version: FORMAT_VERSION, exportedAt: new Date(t).toISOString(), lists: d.lists, tasks: d.tasks };
+  }
+  // Copie automatique : un fichier par jour dans Documents/MonMemo du téléphone, réécrit à
+  // chaque changement de la journée. On garde les AUTO_KEEP plus récents (jours avec changement).
+  const AUTO_DIR = 'MonMemo';
+  const AUTO_KEEP = 7;
+  const AUTO_NAME = /^MonMemo-auto-\d{4}-\d{2}-\d{2}\.json$/;
+  const autoBackupName = t => `MonMemo-auto-${iso(t)}.json`;
+  // Parmi les noms de fichiers du dossier, ceux à supprimer : les copies automatiques au-delà
+  // des `keep` plus récentes. Tout autre fichier (export, fichier de Sabine…) n'est jamais désigné.
+  function autoBackupsToDelete(names, keep = AUTO_KEEP) {
+    return names.filter(x => AUTO_NAME.test(x)).sort().reverse().slice(keep);
+  }
+
+  root.MM = { FORMAT_VERSION, MIGRATIONS, migrate, H, D, WD, DEFAULT_TIME, pad, mid, iso, hm, at, matches, occAfter, anchorFor, recLabel, norm, status, overAt, nextAt, overdueAt, markDone, postpone, nid, desiredNotifications, syncPlan, deliveredToRemove, toNative, parseBackup, isValidData, readStored, backupObject, AUTO_DIR, AUTO_KEEP, autoBackupName, autoBackupsToDelete };
 })(typeof window !== 'undefined' ? window : globalThis);
