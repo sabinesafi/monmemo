@@ -177,9 +177,13 @@ dans le dossier Documents/MonMemo du téléphone. Il garde les 7 plus récentes.
 - [ ] 14.1 Modifier une tâche « Test », puis ouvrir l'appli « Mes fichiers » ›
       Stockage interne › Documents › MonMemo : un fichier `MonMemo-auto-AAAA-MM-JJ.json`
       à la date du jour est présent.
-- [ ] 14.2 Menu ⋮ › « Importer une sauvegarde », choisir ce fichier : la fenêtre
-      « Importer cette sauvegarde ? » annonce le bon nombre de tâches. Appuyer sur « Annuler ».
-- [ ] 14.3 Aucun message « Copie automatique impossible » ne s'affiche à l'ouverture de l'appli.
+- [ ] 14.2 Menu ⋮ › « Restaurer une copie automatique » : la liste montre « Aujourd'hui »
+      en premier, avec le bon nombre de tâches (puis les jours précédents, s'il y en a).
+- [ ] 14.3 Toucher « Aujourd'hui » : la fenêtre « Importer cette sauvegarde ? » annonce le
+      même nombre de tâches. Appuyer sur « Annuler » : rien ne change.
+- [ ] 14.4 Menu ⋮ › « Importer une sauvegarde », aller dans Documents › MonMemo et choisir
+      le fichier du jour : même fenêtre, même nombre de tâches. Appuyer sur « Annuler ».
+- [ ] 14.5 Aucun message « Copie automatique impossible » ne s'affiche à l'ouverture de l'appli.
 
 ### 15. Sauvegarde Google d'Android
 

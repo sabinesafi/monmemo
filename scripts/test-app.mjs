@@ -39,6 +39,7 @@ async function startApp({ stored = null, getFails = false, pending = [], deliver
     async writeFile({ path, data, directory }) { inDocs(directory); if (fail.write) throw new Error('écriture'); documents.set(path, data); return { uri: 'file://' + path }; },
     async readdir({ path, directory }) { inDocs(directory); return { files: [...documents.keys()].filter(k => k.startsWith(path + '/')).map(k => ({ name: k.slice(path.length + 1) })) }; },
     async deleteFile({ path, directory }) { inDocs(directory); documents.delete(path); },
+    async readFile({ path, directory }) { inDocs(directory); if (!documents.has(path)) throw new Error('fichier absent'); return { data: documents.get(path) }; },
   };
   const els = new Map();
   const handlers = {}, winHandlers = {};
@@ -75,13 +76,13 @@ async function startApp({ stored = null, getFails = false, pending = [], deliver
     for (let i = 0; i < 5; i++) await tick();
   }
   // Simule un appui sur un bouton de l'appli (data-act).
-  async function press(act) {
-    const button = { dataset: { act }, closest: () => null };
+  async function press(act, v) {
+    const button = { dataset: { act, v }, closest: () => null };
     handlers.click({ target: { closest: () => button } });
     for (let i = 0; i < 5; i++) await tick();
   }
   const handlersChange = async file => { await handlers.change({ target: { id: 'impFile', files: [file] } }); await tick(); };
-  return { log, store, documents, importBackup, press, handlersChange, fail, winHandlers, html: () => el('view').innerHTML + el('toast').innerHTML };
+  return { log, store, documents, importBackup, press, handlersChange, fail, winHandlers, html: () => el('view').innerHTML + el('toast').innerHTML, dlg: () => el('dlg').innerHTML };
 }
 
 let n = 0;
@@ -253,6 +254,33 @@ await test('copie automatique impossible : un message le dit, les données reste
   const app = await startApp({ stored: oneTask(), fail: { write: true } });
   assert.ok(app.html().includes('Copie automatique impossible'));
   assert.ok(app.log.set.includes('monmemo'));
+});
+
+await test('restaurer une copie automatique : liste des copies, la plus récente d’abord, puis remplacement', async () => {
+  const backup = (title, n) => JSON.stringify({ app: 'MonMémo', version: 1, exportedAt: '2026-12-10T20:00:00.000Z', tasks: Array.from({ length: n }, (_, i) => ({ id: 'x' + i, title: title + i, done: false, rem: [], rec: null })) });
+  const docs = {
+    'MonMemo/MonMemo-auto-2000-01-01.json': backup('Ancienne', 1),
+    'MonMemo/MonMemo-auto-2000-01-03.json': backup('Récente', 3),
+    'MonMemo/MonMemo-auto-2000-01-02.json': 'abîmé',
+    'MonMemo/notes.txt': 'à moi',
+  };
+  const app = await startApp({ stored: oneTask(), docs });
+  await app.press('autos');
+  const list = app.dlg();
+  assert.ok(list.indexOf('2000-01-03') < list.indexOf('2000-01-01'), 'la plus récente d’abord');
+  assert.ok(list.includes('3 tâches') && list.includes('1 tâche<'), 'nombre de tâches affiché');
+  assert.match(list, /data-v="MonMemo-auto-2000-01-02.json" disabled>[^<]*illisible/, 'copie abîmée signalée et non choisissable');
+  assert.ok(!list.includes('notes.txt'));
+  await app.press('auto-pick', 'MonMemo-auto-2000-01-03.json');
+  assert.ok(app.dlg().includes('Importer cette sauvegarde ?') && app.dlg().includes('3 tâches'));
+  await app.press('import-ok');
+  assert.deepEqual(JSON.parse(app.store.get('monmemo')).tasks.map(t => t.title), ['Récente0', 'Récente1', 'Récente2']);
+});
+await test('restaurer une copie automatique : aucune copie visible, la fenêtre dit où chercher', async () => {
+  const app = await startApp({ stored: 'pas du json' });
+  await app.press('autos');
+  assert.ok(app.dlg().includes('Aucune copie automatique trouvée'));
+  assert.ok(app.dlg().includes('Documents › MonMemo'));
 });
 
 console.log(`\n${n} tests réussis`);

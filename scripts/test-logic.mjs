@@ -248,6 +248,11 @@ test('copie automatique : garde les 7 plus récentes, ne touche à aucun autre f
   assert.deepEqual(MM.autoBackupsToDelete(days.slice(0, 7)), []);
   assert.deepEqual(MM.autoBackupsToDelete(others), []);
 });
+test('copie automatique : liste de la plus récente à la plus ancienne, jour lu dans le nom', () => {
+  const names = ['notes.txt', 'MonMemo-auto-2026-12-14.json', 'MonMemo-auto-2026-12-16.json', 'MonMemo-sauvegarde-2026-12-15.json'];
+  assert.deepEqual(MM.autoBackupList(names), ['MonMemo-auto-2026-12-16.json', 'MonMemo-auto-2026-12-14.json']);
+  assert.equal(MM.autoBackupDay('MonMemo-auto-2026-03-29.json'), T('2026-03-29T00:00'));
+});
 for (const f of fixtures) {
   test(`anciennes données : ${f} reste lisible et donne des rappels`, () => {
     const text = readFileSync(new URL('./fixtures/' + f, import.meta.url), 'utf8');

@@ -247,11 +247,20 @@
   const AUTO_KEEP = 7;
   const AUTO_NAME = /^MonMemo-auto-\d{4}-\d{2}-\d{2}\.json$/;
   const autoBackupName = t => `MonMemo-auto-${iso(t)}.json`;
-  // Parmi les noms de fichiers du dossier, ceux à supprimer : les copies automatiques au-delà
-  // des `keep` plus récentes. Tout autre fichier (export, fichier de Sabine…) n'est jamais désigné.
+  // Parmi les noms de fichiers du dossier, les copies automatiques, de la plus récente à la plus ancienne.
+  // Tout autre fichier (export, fichier de Sabine…) est ignoré.
+  function autoBackupList(names) {
+    return names.filter(x => AUTO_NAME.test(x)).sort().reverse();
+  }
+  // Les copies automatiques à supprimer : celles au-delà des `keep` plus récentes.
   function autoBackupsToDelete(names, keep = AUTO_KEEP) {
-    return names.filter(x => AUTO_NAME.test(x)).sort().reverse().slice(keep);
+    return autoBackupList(names).slice(keep);
+  }
+  // Jour d'une copie automatique d'après son nom (minuit, heure du téléphone).
+  function autoBackupDay(name) {
+    const [y, m, d] = name.match(/(\d{4})-(\d{2})-(\d{2})/).slice(1).map(Number);
+    return new Date(y, m - 1, d).getTime();
   }
 
-  root.MM = { FORMAT_VERSION, MIGRATIONS, migrate, H, D, WD, DEFAULT_TIME, pad, mid, iso, hm, at, matches, occAfter, anchorFor, recLabel, norm, status, overAt, nextAt, overdueAt, markDone, postpone, nid, desiredNotifications, syncPlan, deliveredToRemove, toNative, parseBackup, isValidData, readStored, backupObject, AUTO_DIR, AUTO_KEEP, autoBackupName, autoBackupsToDelete };
+  root.MM = { FORMAT_VERSION, MIGRATIONS, migrate, H, D, WD, DEFAULT_TIME, pad, mid, iso, hm, at, matches, occAfter, anchorFor, recLabel, norm, status, overAt, nextAt, overdueAt, markDone, postpone, nid, desiredNotifications, syncPlan, deliveredToRemove, toNative, parseBackup, isValidData, readStored, backupObject, AUTO_DIR, AUTO_KEEP, autoBackupName, autoBackupList, autoBackupsToDelete, autoBackupDay };
 })(typeof window !== 'undefined' ? window : globalThis);
