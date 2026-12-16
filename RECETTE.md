@@ -1,6 +1,6 @@
 # Recette de MonMémo
 
-Catalogue des vérifications à faire sur le Samsung S21, numérotées.
+Catalogue des vérifications à faire sur le téléphone, numérotées.
 Ce n'est pas un rituel : l'usage quotidien de l'appli repère la plupart des bugs.
 
 - **Toujours**, avant d'installer une nouvelle version : la sauvegarde (point 1).

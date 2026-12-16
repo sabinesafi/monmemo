@@ -250,7 +250,7 @@
   const AUTO_NAME = /^MonMemo-auto-(\d{4}-\d{2}-\d{2})(?:-(\d+))?\.json$/;
   const autoBackupName = (t, n = 1) => `MonMemo-auto-${iso(t)}${n > 1 ? '-' + n : ''}.json`;
   // Parmi les noms de fichiers du dossier, les copies automatiques, de la plus récente à la plus ancienne
-  // (même jour : le numéro le plus grand d'abord). Tout autre fichier (export, fichier de Sabine…) est ignoré.
+  // (même jour : le numéro le plus grand d'abord). Tout autre fichier (export, fichier personnel…) est ignoré.
   function autoBackupList(names) {
     const key = x => { const m = x.match(AUTO_NAME); return m[1] + '-' + String(m[2] || 1).padStart(4, '0'); };
     return names.filter(x => AUTO_NAME.test(x)).sort((a, b) => key(b) < key(a) ? -1 : key(b) > key(a) ? 1 : 0);
