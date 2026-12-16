@@ -35,10 +35,10 @@ Les tâches de test commencent toutes par « Test » pour les reconnaître.
 
 ### 3. Tâches dans l'appli
 
-- [ ] 3.1 Bouton + › appuyer sur « Enregistrer » sans titre :
+- [ ] 3.1 Bouton + › appuyer sur « Enregistrer » (en bas de l'écran) sans titre :
       le message « Le titre est obligatoire » apparaît.
-- [ ] 3.2 Titre « Test retard », choisir « À une date » › « + Autre date »,
-      mettre aujourd'hui et une heure **déjà passée** › Enregistrer.
+- [ ] 3.2 Titre « Test retard », choisir « Aujourd'hui » › « Autre heure… »,
+      mettre une heure **déjà passée** › Enregistrer.
       Le message « Tâche créée » apparaît et la tâche est dans « Non honorées », en violet.
 - [ ] 3.3 Ouvrir « Test retard », changer le titre en « Test retard 2 », ajouter une note › Enregistrer.
       La liste montre le nouveau titre et la mention « Note ».
@@ -62,7 +62,7 @@ Les tâches de test commencent toutes par « Test » pour les reconnaître.
 ### 4. Notifications
 
 Préparer trois tâches « Test A », « Test B », « Test C », avec un rappel aujourd'hui
-à la même heure que « Test répété » (« À une date » › « + Autre date »).
+à la même heure que « Test répété » (« Aujourd'hui » › « Autre heure… »).
 Puis quitter l'appli avec le bouton d'accueil du téléphone, et attendre l'heure.
 
 - [ ] 4.1 Les quatre rappels arrivent (« Test répété », A, B et C) :
@@ -199,3 +199,33 @@ automatiquement quand l'appli est réinstallée, ou sur un nouveau téléphone.
       (Claude donne le chemin exact, qui peut varier selon la version d'Android).
 - [ ] 15.2 Remise en place de la sauvegarde Google : test à faire une fois, pas à pas avec Claude
       (il demande l'ordinateur et le câble USB).
+
+### 16. Création d'un rappel
+
+- [ ] 16.1 Bouton + : « À une date » est choisi, avec « Demain » et « 9h » en bleu-violet.
+      En dessous, le résumé dit le jour en toutes lettres : « Rappel : jeudi 17 décembre à 9h00 »
+      (avec la date de demain).
+- [ ] 16.2 Les jours proposés vont d'aujourd'hui à dans 5 jours, chacun avec son jour de la
+      semaine (« Vendredi · ven. 18 »…). En faisant défiler la ligne vers la gauche,
+      « Autre jour… » apparaît au bout.
+- [ ] 16.3 Appuyer sur « 17h » puis sur un autre jour : le résumé change à chaque appui.
+- [ ] 16.4 « Autre heure… » ouvre l'horloge du téléphone ; choisir 10:30 :
+      le bouton affiche « 10h30 » et le résumé « à 10h30 ».
+- [ ] 16.5 « Autre jour… » ouvre le calendrier ; choisir une date dans un mois :
+      le bouton affiche cette date et le résumé aussi.
+- [ ] 16.6 « + Ajouter un autre rappel » : le premier rappel se replie en une ligne
+      sur fond violet clair (« Rappel 1 : … · Modifier »), et un rappel 2 s'ouvre sur Demain 9h.
+      Toucher la ligne du rappel 1 la rouvre, et le rappel 2 se replie.
+- [ ] 16.7 Le × d'un rappel le retire. Enregistrer : la tâche a bien ses rappels aux bons moments.
+- [ ] 16.8 « Annuler » (en bas, à gauche d'« Enregistrer ») revient à la liste sans rien enregistrer.
+
+### 17. Appui long sur une tâche
+
+- [ ] 17.1 Rester appuyée environ une demi-seconde sur une tâche « Test » de la liste :
+      la ligne se colore en violet clair et un bouton « Supprimer » apparaît dedans.
+      La tâche ne s'ouvre pas, et aucun texte n'est sélectionné.
+- [ ] 17.2 Toucher ailleurs (une autre tâche, le +…) : le bouton disparaît, et rien d'autre ne se passe.
+      Le bouton retour du téléphone le fait aussi disparaître.
+- [ ] 17.3 Faire défiler la liste en posant le doigt sur une tâche : aucun bouton n'apparaît.
+- [ ] 17.4 Appui long puis « Supprimer » : la tâche disparaît tout de suite, sans fenêtre de confirmation,
+      avec « Tâche supprimée. Annuler ». « Annuler » la remet.

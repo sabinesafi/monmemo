@@ -265,5 +265,31 @@
     return new Date(y, m - 1, d).getTime();
   }
 
-  root.MM = { FORMAT_VERSION, MIGRATIONS, migrate, H, D, WD, DEFAULT_TIME, pad, mid, iso, hm, at, matches, occAfter, anchorFor, recLabel, norm, status, overAt, nextAt, overdueAt, markDone, postpone, nid, desiredNotifications, syncPlan, deliveredToRemove, toNative, parseBackup, isValidData, readStored, backupObject, AUTO_DIR, AUTO_KEEP, autoBackupName, autoBackupList, autoBackupsToDelete, autoBackupDay };
+  // ---------- Choix rapide du jour et de l'heure d'un rappel ----------
+  const QUICK_DAYS = 6;                                                  // aujourd'hui + 5 jours
+  const QUICK_TIMES = ['09:00', '11:00', '13:00', '15:00', '17:00', '19:00'];
+  const cap = s => s[0].toUpperCase() + s.slice(1);
+  const fmt = (t, o) => new Intl.DateTimeFormat('fr-FR', o).format(t);
+  // « 09:00 » → « 9h00 » ; short : « 9h » quand les minutes sont nulles.
+  function timeLabel(time, short) {
+    const [h, m] = (time || DEFAULT_TIME).split(':');
+    return +h + 'h' + (short && m === '00' ? '' : m);
+  }
+  // Les jours proposés en boutons : { date: 'AAAA-MM-JJ', label: « Demain », sub: « jeu. 17 » }.
+  function dayChoices(now) {
+    return Array.from({ length: QUICK_DAYS }, (_, i) => {
+      const t = at(now, i, 12);
+      const label = i === 0 ? "Aujourd'hui" : i === 1 ? 'Demain' : cap(fmt(t, { weekday: 'long' }));
+      return { date: iso(t), label, sub: fmt(t, { weekday: 'short', day: 'numeric' }) };
+    });
+  }
+  // Le rappel proposé d'office : demain à 9h.
+  const defaultRem = now => ({ date: iso(at(now, 1, 12)), time: DEFAULT_TIME });
+  // Résumé d'un rappel en toutes lettres : « jeudi 17 décembre à 17h00 ».
+  function remSummary(date, time) {
+    const [y, mo, d] = date.split('-').map(Number);
+    return fmt(new Date(y, mo - 1, d, 12), { weekday: 'long', day: 'numeric', month: 'long' }) + ' à ' + timeLabel(time);
+  }
+
+  root.MM = { FORMAT_VERSION, MIGRATIONS, migrate, H, D, WD, DEFAULT_TIME, pad, mid, iso, hm, at, matches, occAfter, anchorFor, recLabel, norm, status, overAt, nextAt, overdueAt, markDone, postpone, nid, desiredNotifications, syncPlan, deliveredToRemove, toNative, parseBackup, isValidData, readStored, backupObject, AUTO_DIR, AUTO_KEEP, autoBackupName, autoBackupList, autoBackupsToDelete, autoBackupDay, QUICK_TIMES, timeLabel, dayChoices, defaultRem, remSummary };
 })(typeof window !== 'undefined' ? window : globalThis);
