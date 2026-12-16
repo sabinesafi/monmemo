@@ -136,3 +136,15 @@ Ceci vérifie l'import **et** efface toutes les tâches de test d'un coup.
 - [ ] 10.1 Choisir un fichier qui n'est pas une sauvegarde (une photo, par exemple) :
       le message « Ce fichier n'est pas une sauvegarde MonMémo valide » apparaît
       et rien n'est remplacé.
+
+### 11. Tâches illisibles au démarrage (cas rare, ne pas provoquer)
+
+Si un jour le bandeau « Tes tâches n'ont pas pu être lues » apparaît en haut de la liste :
+
+- [ ] 11.1 Ne rien créer ni modifier : tant que le bandeau est là, rien n'est enregistré
+      (un message « Non enregistré » le rappelle). Les rappels déjà programmés continuent d'arriver.
+- [ ] 11.2 Fermer complètement l'appli (la balayer depuis les applis récentes), la rouvrir.
+      Si le bandeau a disparu, tout est rentré dans l'ordre.
+- [ ] 11.3 S'il revient : importer la dernière sauvegarde (point 5.2). Le bandeau disparaît
+      et les tâches de la sauvegarde sont là. Prévenir Claude dans tous les cas :
+      une copie des données illisibles est gardée dans le téléphone.

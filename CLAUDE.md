@@ -22,7 +22,9 @@ Le LISEZMOI.md décrit l'installation ; ce fichier ne donne que les conventions.
   synchronisation des rappels.
 - `www/logic.js` : logique pure, sans interface ni plugin, exposée dans `MM`.
   Toute logique testable va ici.
-- `scripts/test-logic.mjs` : tests (Node `assert`), lancés par `npm test`.
+- `scripts/test-logic.mjs` : tests de la logique (Node `assert`).
+- `scripts/test-app.mjs` : tests de `app.js` sur un faux téléphone (faux plugins,
+  fausse page). Les deux sont lancés par `npm test`.
 
 ## Rappels
 

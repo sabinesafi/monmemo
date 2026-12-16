@@ -111,4 +111,15 @@ test('import : le sélecteur de fichier ne filtre pas par type', () => {
   assert.ok(input, 'champ impFile introuvable');
   assert.ok(!/\saccept=/.test(input[0]), 'un attribut accept grise les sauvegardes reçues par mail sur Android');
 });
+test('stockage du téléphone : vide, lisible ou illisible', () => {
+  assert.equal(MM.readStored(null).state, 'empty');
+  assert.equal(MM.readStored('').state, 'empty');
+  const ok = MM.readStored(JSON.stringify({ version: 1, tasks: [{ id: 'a', title: 'Pain', rem: [] }] }));
+  assert.equal(ok.state, 'ok');
+  assert.equal(ok.data.tasks[0].title, 'Pain');
+  // Données abîmées : surtout pas « vide », sinon l'appli repartirait de zéro et écraserait tout.
+  assert.equal(MM.readStored('{"version":1,"tasks":[{"id":"a"').state, 'bad');
+  assert.equal(MM.readStored('{"version":1}').state, 'bad');
+  assert.equal(MM.readStored('null').state, 'bad');
+});
 console.log(`\n${n} tests réussis`);
