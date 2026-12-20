@@ -445,6 +445,62 @@ await test('appui long : faire défiler la liste ne déclenche rien', async () =
   await app.press('open', undefined, 'a');
   assert.ok(app.html().includes('Tâche') && !app.html().includes('data-act="row-del"'), 'la tâche s’ouvre normalement');
 });
+// ---------- Tâche répétée : cette occurrence ou toute la série ----------
+// Une tâche répétée tous les jours à 23h59 (l'occurrence en cours est donc aujourd'hui ou demain).
+const recTask = () => JSON.stringify({ version: 1, tasks: [
+  { id: 'r', title: 'Tâche répétée', done: false, rem: [], rec: { type: 'daily', time: '23:59' }, base: null, next: null },
+  { id: 'b', title: 'Tâche b', done: false, rem: [{ id: 'rb', at: Date.now() + 864e5 }], rec: null }] });
+const stored = app => JSON.parse(app.store.get('monmemo')).tasks;
+await test('répétée, appui long : « Supprimer » demande cette occurrence ou toute la série', async () => {
+  const app = await startApp({ stored: recTask() });
+  await app.press('row-del', undefined, 'r');
+  assert.ok(app.dlg().includes('data-act="del-occ"') && app.dlg().includes('data-act="del-all"') && app.dlg().includes('data-act="close"'));
+  assert.ok(app.dlg().includes('Seulement celle'));
+  await app.press('close');
+  assert.deepEqual(stored(app).map(t => t.id), ['r', 'b'], 'Annuler ne supprime rien');
+});
+await test('répétée : « Seulement celle-ci » garde la tâche, passe au rappel suivant, et « Annuler » la remet', async () => {
+  const app = await startApp({ stored: recTask() });
+  const avant = stored(app).find(t => t.id === 'r').next;
+  await app.press('row-del', undefined, 'r');
+  await app.press('del-occ');
+  const r = stored(app).find(t => t.id === 'r');
+  assert.equal(r.done, false);
+  assert.ok(r.next - avant >= 23 * 36e5 && r.next - avant <= 25 * 36e5, 'rappel suivant : le lendemain');
+  assert.ok(app.html().includes('Occurrence supprimée.') && app.html().includes('data-act="undo"'));
+  const [e] = app.journalEntries();
+  assert.deepEqual([e.a, e.src, e.id, e.occ, e.to], ['sauter', 'appui-long', 'r', avant, r.next]);
+  await app.press('undo');
+  assert.equal(stored(app).find(t => t.id === 'r').next, avant);
+  assert.deepEqual(app.journalEntries().map(x => x.a + '/' + (x.undid || '')), ['sauter/', 'annuler/sauter']);
+});
+await test('répétée : « Toute la série » supprime la tâche', async () => {
+  const app = await startApp({ stored: recTask() });
+  await app.press('open', undefined, 'r');
+  await app.press('f-del');
+  assert.ok(app.dlg().includes('data-act="del-occ"'), 'même choix depuis l’écran de la tâche');
+  await app.press('del-all');
+  assert.deepEqual(stored(app).map(t => t.id), ['b']);
+  assert.deepEqual(app.journalEntries().map(e => e.a + '/' + e.src), ['supprimer/ecran-tache']);
+});
+await test('non répétée : « Supprimer » ne propose pas de choix d’occurrence', async () => {
+  const app = await startApp({ stored: recTask() });
+  await app.press('open', undefined, 'b');
+  await app.press('f-del');
+  assert.ok(app.dlg().includes('Supprimer cette tâche ?') && !app.dlg().includes('del-occ'));
+});
+await test('répétée : l’écran dit que les réglages valent pour toute la série, et « Reporter » seulement cette fois', async () => {
+  const app = await startApp({ stored: recTask() });
+  await app.press('open', undefined, 'r');
+  assert.ok(app.html().includes('valent pour toute la série'));
+  await app.press('f-post');
+  assert.ok(app.dlg().includes('Reporter cette fois') && app.dlg().includes('Les suivants ne changent pas'));
+  await app.press('home');
+  await app.press('open', undefined, 'b');
+  assert.ok(!app.html().includes('toute la série'));
+  await app.press('f-post');
+  assert.ok(!app.dlg().includes('cette fois'));
+});
 // ---------- Journal des actions ----------
 await test('journal : « Fait » dans la liste puis « Annuler » sont enregistrés, avec le titre', async () => {
   const app = await startApp({ stored: twoTasks() });

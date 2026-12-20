@@ -22,6 +22,8 @@ const { WD, iso, hm, at, mid, D } = MM;
 const fdate = t => new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }).format(t);
 const dayLabel = t => { const k = Math.round((mid(t) - mid(now())) / D); return k === 0 ? "Aujourd'hui" : k === 1 ? 'Demain' : k === -1 ? 'Hier' : fdate(t); };
 const when = t => dayLabel(t) + ' ' + hm(t);
+// « d'aujourd'hui 16:00 », « de demain 9:00 », « du lun. 22 déc. 16:00 ».
+const dayWord = t => { const l = dayLabel(t); return (l === "Aujourd'hui" ? "d'aujourd'hui" : l === 'Demain' ? 'de demain' : l === 'Hier' ? "d'hier" : 'du ' + l) + ' ' + hm(t); };
 
 let data = { version: MM.FORMAT_VERSION, lists: [{ id: 'ma-liste', name: 'Ma liste' }], tasks: [], nmap: {} };
 let draft = null, undoSnap = null, toastTimer = null;
@@ -246,6 +248,24 @@ function doDelete(id, src) {
   if (e) logAction(e);
   snap(e); st.armed = null; data.tasks = data.tasks.filter(x => x.id !== id); toast('Tâche supprimée.', true); commit();
 }
+// Tâche répétée : supprime seulement l'occurrence en cours, la série continue.
+function doSkip(t, src) {
+  const e = entry('sauter', t, src);
+  e.occ = t.next;
+  snap(e);
+  const nx = MM.skipOccurrence(t, now());
+  if (nx) e.to = nx;
+  logAction(e);
+  st.armed = null;
+  toast('Occurrence supprimée. Prochain rappel : ' + (nx ? when(nx).toLowerCase() : '—'), true);
+  commit();
+}
+// « Supprimer » : une tâche répétée demande s'il s'agit de cette occurrence ou de toute la série.
+function askDelete(t, src) {
+  if (t.rec) { st.armed = null; st.dlg = { k: 'del-rec', id: t.id, src }; return render(); }
+  if (src === 'appui-long') return doDelete(t.id, src);
+  st.dlg = { k: 'del', id: t.id }; return paint();
+}
 function openTask(t) { draft = toDraft(t); st.view = 'edit'; st.dlg = null; st.menu = false; render(); }
 
 // ---------- Écrans ----------
@@ -327,7 +347,8 @@ function editHtml() {
     ${['weekly', 'nweeks', 'mnth'].includes(r.type) ? wdSel : ''}
     ${r.type === 'mdate' ? `<div class="inl">Le <input type="number" id="rDay" min="1" max="31" value="${r.day}" aria-label="Jour du mois"> de chaque mois</div>` : ''}
     <label class="fl" for="rTime">Heure <span class="opt">vide = 9h</span></label><input type="time" id="rTime" value="${r.time}">
-    <p class="prev">${esc(MM.recLabel(r))}<br>Prochain rappel : <b>${nx ? when(nx) : '—'}</b></p>`;
+    <p class="prev">${esc(MM.recLabel(r))}<br>Prochain rappel : <b>${nx ? when(nx) : '—'}</b></p>
+    ${t && t.rec && !t.done ? '<p class="hint">Ces réglages valent pour toute la série. Pour changer seulement le prochain rappel : « Reporter ».</p>' : ''}`;
   const remH = d.rems.map((x, i) => remHtml(x, i, d.rems.length)).join('')
     + `<div class="chips"><button class="chip" data-act="add-rem">+ Ajouter ${d.rems.length ? 'un autre' : 'un'} rappel</button></div>`;
   return `<div class="bar"><button class="icon" data-act="home" aria-label="Retour">←</button><h2>${d.id ? 'Tâche' : 'Nouvelle tâche'}</h2></div>
@@ -383,8 +404,10 @@ function save() {
 function dlgHtml() {
   const g = st.dlg; if (!g) return '';
   let c = '';
-  if (g.k === 'post') c = `<h3>Reporter</h3><button class="btn" data-act="post" data-v="h">Dans 1 heure</button><button class="btn" data-act="post" data-v="d">Demain à la même heure</button>
+  const pt = g.k === 'post' && byId(g.id);
+  if (g.k === 'post') c = `<h3>Reporter${pt && pt.rec ? ' cette fois' : ''}</h3>${pt && pt.rec ? `<p class="hint">Seulement le rappel ${dayWord(pt.next)}. Les suivants ne changent pas.</p>` : ''}<button class="btn" data-act="post" data-v="h">Dans 1 heure</button><button class="btn" data-act="post" data-v="d">Demain à la même heure</button>
     <p class="fl">Ou choisir</p><div class="rem" style="grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)"><input type="date" id="pD" value="${iso(at(now(), 1, 9))}" aria-label="Date"><input type="time" id="pT" value="09:00" aria-label="Heure"></div><button class="btn pri" data-act="post-c">Reporter à cette date</button>`;
+  if (g.k === 'del-rec') { const t = byId(g.id); if (t) c = `<h3>Supprimer cette tâche répétée ?</h3><p>${esc(MM.recLabel(t.rec))}</p><button class="btn pri" data-act="del-occ">Seulement celle ${dayWord(t.next)}</button><button class="btn" data-act="del-all">Toute la série</button><button class="btn" data-act="close">Annuler</button>`; }
   if (g.k === 'del') c = `<h3>Supprimer cette tâche ?</h3><p>Ses rappels seront annulés.</p><button class="btn pri" data-act="del-ok">Supprimer</button><button class="btn" data-act="close">Annuler</button>`;
   if (g.k === 'import') c = `<h3>Importer cette sauvegarde ?</h3><p>${g.count} tâche${g.count > 1 ? 's' : ''}, exportée${g.count > 1 ? 's' : ''} ${esc(g.when)}. Elle remplacera toutes tes données actuelles.</p><button class="btn pri" data-act="import-ok">Remplacer mes données</button><button class="btn" data-act="close">Annuler</button>`;
   if (g.k === 'autos') c = `<h3>Restaurer une copie automatique</h3>
@@ -504,7 +527,7 @@ document.addEventListener('click', e => {
     case 'del-rem': harvest(); draft.rems = draft.rems.filter(x => x.id !== id); if (draft.open === id) draft.open = null; return render();
     case 'f-done': { const x = byId(draft.id); st.view = 'home'; return x && doDone(x, 'ecran-tache'); }
     case 'f-post': st.dlg = { k: 'post', id: draft.id }; return paint();
-    case 'f-del': st.dlg = { k: 'del', id: draft.id }; return paint();
+    case 'f-del': { const x = byId(draft.id); return x && askDelete(x, 'ecran-tache'); }
     case 'post': { const x = byId(st.dlg.id); st.dlg = null; st.view = 'home'; return x && doPostpone(x, b.dataset.v, null, null, 'ecran-tache'); }
     case 'post-c': {
       const dd = document.getElementById('pD').value, hh = document.getElementById('pT').value || MM.DEFAULT_TIME;
@@ -513,7 +536,12 @@ document.addEventListener('click', e => {
       return x && doPostpone(x, 'c', new Date(dd + 'T' + hh).getTime(), null, 'ecran-tache');
     }
     case 'del-ok': { const x = st.dlg.id; st.dlg = null; st.view = 'home'; return doDelete(x, 'ecran-tache'); }
-    case 'row-del': return doDelete(id, 'appui-long');
+    case 'row-del': return t && askDelete(t, 'appui-long');
+    case 'del-occ': case 'del-all': {
+      const g = st.dlg, x = byId(g.id); st.dlg = null; st.view = 'home';
+      if (!x) return render();
+      return a === 'del-occ' ? doSkip(x, g.src) : doDelete(x.id, g.src);
+    }
     case 'close': case 'veil': st.dlg = null; pendingImport = null; return paint();
     case 'export': st.menu = false; paint(); return doExport();
     case 'export-journal': st.menu = false; paint(); return doExportJournal();

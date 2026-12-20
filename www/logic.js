@@ -82,10 +82,16 @@
     return t.rem.some(r => r.at <= T);
   }
 
+  // Passe à l'occurrence suivante d'une tâche répétée (la série continue).
+  function nextOccurrence(t, now) { t.base = t.next = occAfter(t.rec, t.base); norm(t, now); return t.next; }
   function markDone(t, now) {
-    if (t.rec) { t.base = t.next = occAfter(t.rec, t.base); norm(t, now); return t.next; }
+    if (t.rec) return nextOccurrence(t, now);
     t.done = true; t.doneAt = now; return null;
   }
+  // « Supprimer seulement cette occurrence » d'une tâche répétée : l'occurrence en cours
+  // (celle de la liste, éventuellement reportée) disparaît sans être comptée comme faite,
+  // et la suivante prend sa place. Renvoie l'heure du prochain rappel.
+  function skipOccurrence(t, now) { return t.rec ? nextOccurrence(t, now) : null; }
   // mode : 'h' (+1 h), 'd' (demain même heure), 'c' (date choisie : custom). which : heure du rappel visé.
   function postpone(t, mode, custom, which, now) {
     const nt = b => {
@@ -283,8 +289,9 @@
   const taskKind = t => t.rec ? 'repete' : t.rem && t.rem.length ? 'unique' : 'aucun';
   const minutes = ms => Math.round(ms / 60000);
   // Une ligne du journal, à calculer AVANT de modifier la tâche.
-  // a : action ('fait', 'plus1h', 'demain', 'reporter', 'supprimer', 'creer', 'modifier',
-  // 'rouvrir', 'ouvrir', 'annuler'). src : d'où vient l'action ('notification', 'liste',
+  // a : action ('fait', 'plus1h', 'demain', 'reporter', 'supprimer', 'sauter' = supprimer
+  // seulement l'occurrence en cours d'une tâche répétée, 'creer', 'modifier', 'rouvrir',
+  // 'ouvrir', 'annuler'). src : d'où vient l'action ('notification', 'liste',
   // 'ecran-tache', 'appui-long', 'faites', 'message' = bouton « Annuler » du message en bas
   // de l'écran). which : heure du rappel visé (action depuis une notification).
   // Lignes écrites ailleurs que par cette fonction (pas de tâche) : 'ouvrir-recap' (appui sur le
@@ -338,7 +345,7 @@
   function journalExport(entries, t) {
     const local = x => iso(x) + ' ' + hm(x);
     return { app: 'MonMémo', kind: 'journal', version: JOURNAL_VERSION, exportedAt: new Date(t).toISOString(),
-      entries: entries.map(e => ({ quand: local(e.at), ...e, ...(e.to ? { vers: local(e.to) } : {}) })) };
+      entries: entries.map(e => ({ quand: local(e.at), ...e, ...(e.occ ? { occurrence: local(e.occ) } : {}), ...(e.to ? { vers: local(e.to) } : {}) })) };
   }
 
   // ---------- Choix rapide du jour et de l'heure d'un rappel ----------
@@ -367,5 +374,5 @@
     return fmt(new Date(y, mo - 1, d, 12), { weekday: 'long', day: 'numeric', month: 'long' }) + ' à ' + timeLabel(time);
   }
 
-  root.MM = { FORMAT_VERSION, MIGRATIONS, migrate, H, D, WD, DEFAULT_TIME, pad, mid, iso, hm, at, matches, occAfter, anchorFor, recLabel, norm, status, overAt, nextAt, overdueAt, markDone, postpone, nid, desiredNotifications, syncPlan, deliveredToRemove, toNative, parseBackup, isValidData, readStored, backupObject, AUTO_DIR, AUTO_KEEP, autoBackupName, autoBackupList, autoBackupsToDelete, autoBackupDay, QUICK_TIMES, timeLabel, dayChoices, defaultRem, remSummary, JOURNAL_VERSION, JOURNAL_DAYS, JOURNAL_MAX, taskKind, editPrint, journalEntry, journalAdd, journalRead, journalStored, journalExport, backupJournal, journalMerge };
+  root.MM = { FORMAT_VERSION, MIGRATIONS, migrate, H, D, WD, DEFAULT_TIME, pad, mid, iso, hm, at, matches, occAfter, anchorFor, recLabel, norm, status, overAt, nextAt, overdueAt, markDone, skipOccurrence, postpone, nid, desiredNotifications, syncPlan, deliveredToRemove, toNative, parseBackup, isValidData, readStored, backupObject, AUTO_DIR, AUTO_KEEP, autoBackupName, autoBackupList, autoBackupsToDelete, autoBackupDay, QUICK_TIMES, timeLabel, dayChoices, defaultRem, remSummary, JOURNAL_VERSION, JOURNAL_DAYS, JOURNAL_MAX, taskKind, editPrint, journalEntry, journalAdd, journalRead, journalStored, journalExport, backupJournal, journalMerge };
 })(typeof window !== 'undefined' ? window : globalThis);

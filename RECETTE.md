@@ -230,6 +230,7 @@ automatiquement quand l'appli est réinstallée, ou sur un nouveau téléphone.
 - [ ] 17.3 Faire défiler la liste en posant le doigt sur une tâche : aucun bouton n'apparaît.
 - [ ] 17.4 Appui long puis « Supprimer » : la tâche disparaît tout de suite, sans fenêtre de confirmation,
       avec « Tâche supprimée. Annuler ». « Annuler » la remet.
+      (Pour une tâche répétée, une fenêtre demande d'abord : voir 19.)
 
 ### 18. Journal des actions
 
@@ -252,3 +253,22 @@ Le journal n'affiche rien dans l'appli : on le vérifie en l'exportant.
 - [ ] 18.8 Le lendemain matin, s'il y a un récap de 9h : appuyer dessus. Dans le journal exporté
       ensuite, une ligne « ouvrir-recap » donne le nombre de tâches du récap.
       (Un récap programmé avant l'installation peut ne pas avoir ce nombre : vérifier un jour plus tard.)
+
+### 19. Tâche répétée : cette fois seulement, ou toute la série
+
+Créer une tâche « Test série » répétée tous les jours, à une heure qui n'est pas encore passée aujourd'hui.
+
+- [ ] 19.1 Appui long sur « Test série » › « Supprimer » : une fenêtre propose
+      « Seulement celle d'aujourd'hui … », « Toute la série » et « Annuler ». « Annuler » ne change rien.
+- [ ] 19.2 Appui long › « Supprimer » › « Seulement celle d'aujourd'hui … » : la tâche reste dans la liste,
+      son prochain rappel est demain à la même heure, et le message en bas dit
+      « Occurrence supprimée. Prochain rappel : demain … ». Elle n'apparaît pas dans « Tâches faites ».
+      « Annuler » remet le rappel d'aujourd'hui.
+- [ ] 19.3 Ouvrir « Test série » : sous la fréquence, une phrase dit que les réglages valent pour toute la série.
+      « Reporter » s'appelle « Reporter cette fois » dans la fenêtre, et précise que les suivants ne changent pas.
+- [ ] 19.4 Ouvrir « Test série » › « Supprimer » : la même fenêtre qu'en 19.1. « Toute la série » supprime la tâche,
+      avec « Tâche supprimée. Annuler ».
+- [ ] 19.5 Pour une tâche non répétée, « Supprimer » fonctionne comme avant (17.4, et la fenêtre
+      « Supprimer cette tâche ? » depuis l'écran de la tâche).
+- [ ] 19.6 Menu ⋮ › « Exporter le journal » : une ligne « sauter » donne l'occurrence supprimée
+      (« occurrence ») et le rappel suivant (« vers »).
