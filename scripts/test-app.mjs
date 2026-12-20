@@ -461,7 +461,7 @@ await test('liste : la section des tâches en retard s’appelle « En attente �
 });
 await test('liste : la première ligne de la note s’affiche au lieu du mot « Note »', async () => {
   const app = await startApp({ stored: lateTask({ note: 'Apporter le <dossier>\nseconde ligne' }) });
-  assert.ok(app.html().includes('<span class="nt">Apporter le &lt;dossier&gt;</span>'));
+  assert.ok(app.html().includes('<span class="nt">Apporter le &lt;dossier&gt; …</span>'));
   assert.ok(!app.html().includes('seconde ligne') && !app.html().includes('<span>Note</span>'));
 });
 await test('liste : boutons de report seulement sous les tâches en attente', async () => {
@@ -507,6 +507,10 @@ await test('balayage vers la droite au-delà de 40 % : la tâche est faite, « A
   app.pointer('pointermove', 'a', 200, 104);
   app.pointer('pointerup', 'a', 200, 104);
   await app.press('open', undefined, 'a'); // le « clic » qui suit le relâchement n'ouvre pas la tâche
+  assert.equal(app.rowOf('a').firstElementChild.style.transform, 'translateX(100%)', 'la ligne finit de glisser');
+  assert.ok(!app.store.has('monmemo-journal'), '« ✓ Fait » reste visible un moment avant que la tâche soit faite');
+  app.runTimer(1000);
+  for (let i = 0; i < 5; i++) await tick();
   assert.equal(stored(app).find(t => t.id === 'a').done, true);
   assert.ok(app.html().includes('Fait : Tâche a') && app.html().includes('data-act="undo"'));
   assert.ok(!app.html().includes('id="fTitle"'), 'la tâche ne s’est pas ouverte');

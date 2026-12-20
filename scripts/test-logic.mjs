@@ -425,7 +425,8 @@ test('récap du matin : un récap programmé avec l’ancienne formulation est r
   assert.ok(plan.add.some(w => w.kind === 'recap' && w.at === T9));
 });
 test('liste : première ligne non vide de la note', () => {
-  assert.equal(MM.noteLine('\n  Code 1234  \nDeuxième ligne'), 'Code 1234');
+  assert.equal(MM.noteLine('\n  Code 1234  \nDeuxième ligne'), 'Code 1234 …', '« … » : la note continue');
+  assert.equal(MM.noteLine('Une seule ligne\n  \n'), 'Une seule ligne', 'pas de « … » pour des lignes vides');
   assert.equal(MM.noteLine(''), '');
   assert.equal(MM.noteLine(undefined), '');
   assert.equal(MM.noteLine(' \n '), '');

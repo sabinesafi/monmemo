@@ -290,7 +290,12 @@
   const journalTrim = (entries, now) => entries.filter(x => x.at > now - JOURNAL_DAYS * D).slice(-JOURNAL_MAX);
   // ---------- Liste des tâches ----------
   // Première ligne non vide de la note, affichée en petit sous le titre ('' si pas de note).
-  const noteLine = note => (String(note || '').split('\n').map(l => l.trim()).find(Boolean) || '');
+  // « … » à la fin s'il y a d'autres lignes (quand la ligne est trop longue, l'écran la coupe aussi par « … »).
+  function noteLine(note) {
+    const lines = String(note || '').split('\n').map(l => l.trim()).filter(Boolean);
+    if (!lines.length) return '';
+    return lines.length > 1 ? lines[0] + ' …' : lines[0];
+  }
   // Balayage d'une ligne : le geste n'est reconnu qu'au-delà de SWIPE_START pixels, et
   // seulement s'il est franchement horizontal (sinon c'est un défilement de la liste).
   const SWIPE_START = 10, SWIPE_DONE = 0.4; // pixels ; part de la largeur de la ligne

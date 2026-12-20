@@ -581,6 +581,7 @@ document.addEventListener('change', e => {
 //   (MM.swipeDone), la tâche est faite. Un geste surtout vertical reste un défilement (MM.swipeKind).
 // Les boutons de la ligne (case ronde, « Supprimer », boutons de report) ne lancent aucun geste.
 const LONG_PRESS = 500, MOVE_TOLERANCE = 10; // ms ; pixels (au-delà, c'est un défilement ou un balayage)
+const SWIPE_HOLD = 1000; // ms : temps pendant lequel « ✓ Fait » reste visible après le lâcher
 let pressTimer = null, pressStart = null, swallowClick = false, swipe = null;
 const cancelPress = () => { clearTimeout(pressTimer); pressTimer = null; };
 // Remet la ligne balayée à sa place (glissement animé par la transition CSS).
@@ -614,8 +615,12 @@ document.addEventListener('pointerup', () => {
   if (!swipe || !swipe.on) { swipe = null; return; }
   swallowClick = true; // le relâchement d'un balayage n'ouvre pas la tâche
   const t = byId(swipe.id), done = MM.swipeDone(swipe.dx, swipe.li.offsetWidth);
-  dropSwipe();
-  if (done && t && !t.done) doDone(t, 'balayage');
+  if (!done || !t || t.done) return dropSwipe();
+  // La ligne finit de glisser et « ✓ Fait » reste affiché un moment, puis la tâche quitte la liste.
+  const el = swipe.el; swipe = null;
+  el.style.transition = 'transform .3s';
+  el.style.transform = 'translateX(100%)';
+  setTimeout(() => { const x = byId(t.id); if (x && !x.done) doDone(x, 'balayage'); }, SWIPE_HOLD);
 });
 document.addEventListener('pointercancel', () => { cancelPress(); dropSwipe(); swallowClick = false; });
 document.addEventListener('contextmenu', e => { if (e.target.closest('[data-lp]')) e.preventDefault(); });

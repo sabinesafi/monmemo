@@ -282,6 +282,7 @@ Créer « Test attente » avec un rappel **déjà passé** aujourd'hui, et une n
       Quand elle est vide, elle dit « Rien en attente. ».
 - [ ] 20.2 Sous « Test attente », la première ligne de la note s'affiche en petit, coupée par « … »
       au bord de l'écran. La deuxième ligne n'apparaît pas. Le mot « Note » n'apparaît plus.
+      Avec une note de deux lignes **courtes**, la première ligne se termine aussi par « … ».
 - [ ] 20.3 Sous « Test attente », trois boutons : « +1h », « Demain », « Autre… ».
       Les tâches des autres sections n'en ont pas.
 - [ ] 20.4 « +1h » : la tâche passe dans « À venir », une heure plus tard, avec
@@ -290,7 +291,8 @@ Créer « Test attente » avec un rappel **déjà passé** aujourd'hui, et une n
       « Autre… » ouvre la fenêtre « Reporter » ; choisir une date la reporte.
 - [ ] 20.6 Balayer une tâche « Test » vers la droite en commençant sur son texte (pas au bord de l'écran) :
       la ligne suit le doigt et découvre « ✓ Fait » sur fond bleu-violet. Lâcher après la moitié de l'écran :
-      la tâche est faite, avec « Fait : … Annuler ». « Annuler » la remet. La tâche ne s'ouvre pas.
+      la ligne finit de glisser et « ✓ Fait » reste affiché environ une seconde, puis la tâche disparaît,
+      avec « Fait : … Annuler ». « Annuler » la remet. La tâche ne s'ouvre pas.
 - [ ] 20.7 Balayer seulement un petit peu puis lâcher : la ligne revient à sa place, rien n'est fait.
 - [ ] 20.8 Faire défiler la liste de haut en bas avec le doigt posé sur des tâches : rien n'est coché,
       la liste défile normalement. Balayer vers la gauche ne fait rien.
