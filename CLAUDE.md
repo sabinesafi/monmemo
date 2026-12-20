@@ -32,7 +32,9 @@ Réconciliation : `MM.desiredNotifications(tasks, now)` calcule les notification
 voulues, `MM.syncPlan()` les compare à celles déjà programmées, et `doSync()`
 dans app.js ne fait qu'appliquer ce plan (annuler les notifications en trop,
 programmer les manquantes, retirer du volet celles que `MM.deliveredToRemove()`
-désigne). La liste des tâches fait foi : on ne modifie jamais les
+désigne). Une tâche répétée n'a qu'une occurrence en cours (`base`, `next`) ; les
+suivantes sont recalculées à partir de `rec`. « Supprimer seulement cette occurrence »
+(`MM.skipOccurrence`) passe à la suivante sans cocher la tâche. La liste des tâches fait foi : on ne modifie jamais les
 notifications directement, on modifie les tâches puis on resynchronise.
 
 ## Règles

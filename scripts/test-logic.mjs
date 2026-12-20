@@ -49,6 +49,27 @@ test('« Fait » sur une récurrente ne coche que cette occurrence', () => {
   assert.equal(t.done, false);
   assert.equal(t.next, T('2026-12-14T16:00'));
 });
+test('supprimer seulement cette occurrence : la suivante prend sa place, rien n’est coché', () => {
+  const t = { done: false, rem: [], rec: { type: 'weekly', wd: 1, time: '16:00' }, base: T('2026-12-21T16:00'), next: T('2026-12-21T16:00') };
+  assert.equal(MM.skipOccurrence(t, T('2026-12-20T10:00')), T('2026-12-28T16:00'));
+  assert.deepEqual([t.done, t.base, t.next], [false, T('2026-12-28T16:00'), T('2026-12-28T16:00')]);
+  assert.equal(t.doneAt, undefined);
+});
+test('supprimer seulement cette occurrence : une occurrence reportée ou en attente est remplacée par la suivante de la série', () => {
+  const rec = { type: 'weekly', wd: 1, time: '16:00' };
+  const reportee = { done: false, rem: [], rec, base: T('2026-12-21T16:00'), next: T('2026-12-22T09:00') };
+  MM.skipOccurrence(reportee, T('2026-12-20T10:00'));
+  assert.equal(reportee.next, T('2026-12-28T16:00'), 'le report est oublié, la série reprend');
+  const attente = { done: false, rem: [], rec, base: T('2026-12-21T16:00'), next: T('2026-12-21T16:00') };
+  MM.skipOccurrence(attente, T('2026-12-23T10:00'));
+  assert.equal(attente.next, T('2026-12-28T16:00'));
+  assert.equal(MM.status(attente, T('2026-12-23T10:00')), 'up', 'plus en attente');
+});
+test('supprimer seulement cette occurrence : sans effet sur une tâche non répétée', () => {
+  const t = { done: false, rec: null, rem: [{ id: 'a', at: T('2026-12-21T09:00') }] };
+  assert.equal(MM.skipOccurrence(t, T('2026-12-20T10:00')), null);
+  assert.deepEqual([t.done, t.rem[0].at], [false, T('2026-12-21T09:00')]);
+});
 test('report +1h, puis demain même heure', () => {
   const now = T('2026-12-08T10:00');
   const t = { done: false, rec: null, rem: [{ id: 'a', at: T('2026-12-08T09:00') }] };
@@ -382,6 +403,10 @@ test('journal : le fichier exporté donne les dates en clair', () => {
   const x = MM.journalExport([{ at: T('2026-12-20T09:05'), a: 'plus1h', to: T('2026-12-20T10:05') }], T('2026-12-20T12:00'));
   assert.equal(x.kind, 'journal');
   assert.deepEqual([x.entries[0].quand, x.entries[0].vers, x.entries[0].a], ['2026-12-20 09:05', '2026-12-20 10:05', 'plus1h']);
+});
+test('journal : une occurrence supprimée est datée en clair dans le fichier exporté', () => {
+  const x = MM.journalExport([{ at: T('2026-12-20T09:05'), a: 'sauter', occ: T('2026-12-21T16:00'), to: T('2026-12-28T16:00') }], T('2026-12-20T12:00'));
+  assert.deepEqual([x.entries[0].occurrence, x.entries[0].vers], ['2026-12-21 16:00', '2026-12-28 16:00']);
 });
 
 console.log(`\n${n} tests réussis`);
