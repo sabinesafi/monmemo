@@ -11,6 +11,8 @@ const native = !!(window.Capacitor && window.Capacitor.isNativePlatform && windo
 const KEY = 'monmemo';
 const KEY_BAD = 'monmemo-illisible'; // copie des données illisibles, gardée à part
 const KEY_PREV = 'monmemo-avant-migration'; // copie des données telles qu'avant la dernière migration
+const KEY_JOURNAL = 'monmemo-journal'; // journal des actions, à part des tâches (voir MM.journalEntry)
+const KEY_JOURNAL_BAD = 'monmemo-journal-illisible';
 const CHANNEL = 'rappels';
 
 const now = () => Date.now();
@@ -23,6 +25,7 @@ const when = t => dayLabel(t) + ' ' + hm(t);
 
 let data = { version: MM.FORMAT_VERSION, lists: [{ id: 'ma-liste', name: 'Ma liste' }], tasks: [], nmap: {} };
 let draft = null, undoSnap = null, toastTimer = null;
+let journal = [], journalBlocked = false, undoOf = null; // undoOf : ligne du journal de l'action que « Annuler » défait
 const st = { view: 'home', menu: false, dlg: null, toast: null, notifOff: false, exactOff: false, isBg: false, resumedAt: 0, startedAt: Date.now(), loadFailed: false, loadNewer: false, syncFailed: false, channelFailed: false, backupWarned: false, armed: null };
 const byId = id => data.tasks.find(t => t.id === id);
 
@@ -46,7 +49,30 @@ async function load() {
     if (r.state === 'bad') { st.loadFailed = true; await keepCopy(KEY_BAD, raw); }
   }
   data.nmap = data.nmap || {};
+  await loadJournal();
 }
+// ---------- Journal des actions ----------
+// Le journal n'est qu'un outil d'analyse : s'il ne peut être lu ou écrit, l'appli continue
+// sans rien dire. Écrit par une version plus récente de l'appli : il n'est plus touché.
+async function loadJournal() {
+  let raw;
+  try { raw = Pref ? (await Pref.get({ key: KEY_JOURNAL })).value : localStorage.getItem(KEY_JOURNAL); }
+  catch (e) { console.error('Journal illisible', e); journalBlocked = true; return; }
+  const r = MM.journalRead(raw);
+  journal = r.entries;
+  if (r.state === 'newer') journalBlocked = true;
+  if (r.state === 'bad') await keepCopy(KEY_JOURNAL_BAD, raw);
+}
+// Enregistre une ligne préparée par MM.journalEntry (avant la modification de la tâche).
+async function logAction(e) {
+  if (journalBlocked) return;
+  journal = MM.journalAdd(journal, e, now());
+  const raw = MM.journalStored(journal);
+  try { if (Pref) await Pref.set({ key: KEY_JOURNAL, value: raw }); else localStorage.setItem(KEY_JOURNAL, raw); }
+  catch (err) { console.error('Journal non enregistré', err); }
+}
+const entry = (a, t, src, which) => MM.journalEntry(a, t, src, now(), which);
+
 async function keepCopy(key, raw) {
   try { if (Pref) await Pref.set({ key, value: raw }); else localStorage.setItem(key, raw); }
   catch (e) { console.error('Copie impossible', e); }
@@ -164,10 +190,10 @@ async function setupNative() {
     if (ex.k === 'recap') { st.view = 'home'; st.dlg = null; render(); return; }
     const t = byId(ex.taskId);
     if (!t) { render(); return; }
-    if (a.actionId === 'tap') { openTask(t); return; }
-    if (a.actionId === 'fait') doDone(t);
-    else if (a.actionId === 'plus1h') doPostpone(t, 'h', null, ex.at);
-    else if (a.actionId === 'demain') doPostpone(t, 'd', null, ex.at);
+    if (a.actionId === 'tap') { logAction(entry('ouvrir', t, 'notification', ex.at)); openTask(t); return; }
+    if (a.actionId === 'fait') doDone(t, 'notification', ex.at);
+    else if (a.actionId === 'plus1h') doPostpone(t, 'h', null, ex.at, 'notification');
+    else if (a.actionId === 'demain') doPostpone(t, 'd', null, ex.at, 'notification');
     else return;
     const fromOutside = st.isBg || now() - st.resumedAt < 3000 || now() - st.startedAt < 5000;
     if (fromOutside && App) setTimeout(() => App.minimizeApp().catch(() => {}), 1200);
@@ -186,21 +212,32 @@ async function setupNative() {
 }
 
 // ---------- Actions ----------
-function snap() { undoSnap = JSON.stringify(data.tasks); }
-function doDone(t) {
-  snap();
+function snap(e) { undoSnap = JSON.stringify(data.tasks); undoOf = e || null; }
+// src : d'où vient l'action, pour le journal (voir MM.journalEntry).
+function doDone(t, src, which) {
+  const e = entry('fait', t, src, which);
+  logAction(e);
+  snap(e);
   const nx = MM.markDone(t, now());
   toast(t.rec ? 'Fait pour cette fois. Prochain rappel : ' + when(nx).toLowerCase() : 'Fait : ' + t.title, true);
   commit();
 }
-function doPostpone(t, mode, custom, which) {
-  snap();
+const POSTPONE_ACTION = { h: 'plus1h', d: 'demain', c: 'reporter' };
+function doPostpone(t, mode, custom, which, src) {
+  const e = entry(POSTPONE_ACTION[mode], t, src, which);
+  snap(e);
   const v = MM.postpone(t, mode, custom, which, now());
+  if (v) e.to = v;
+  logAction(e);
   if (v) toast('Reporté à ' + when(v).toLowerCase(), true);
   commit();
 }
 // Supprime sans confirmation : « Annuler » reste proposé 5 secondes.
-function doDelete(id) { snap(); st.armed = null; data.tasks = data.tasks.filter(x => x.id !== id); toast('Tâche supprimée.', true); commit(); }
+function doDelete(id, src) {
+  const t = byId(id), e = t && entry('supprimer', t, src);
+  if (e) logAction(e);
+  snap(e); st.armed = null; data.tasks = data.tasks.filter(x => x.id !== id); toast('Tâche supprimée.', true); commit();
+}
 function openTask(t) { draft = toDraft(t); st.view = 'edit'; st.dlg = null; st.menu = false; render(); }
 
 // ---------- Écrans ----------
@@ -329,6 +366,7 @@ function save() {
   st.view = 'home';
   toast(isNew ? 'Tâche créée.' : 'Tâche enregistrée.');
   commit();
+  logAction(entry(isNew ? 'creer' : 'modifier', t, 'ecran-tache')); // après commit : rappel répété calculé
 }
 
 function dlgHtml() {
@@ -350,7 +388,7 @@ function toast(msg, undo) { st.toast = { msg, undo }; clearTimeout(toastTimer); 
 function paint() {
   const q = id => document.getElementById(id);
   q('dlg').innerHTML = dlgHtml();
-  q('menu').innerHTML = st.menu ? `<div class="menu"><button data-act="done-view">Tâches faites (${data.tasks.filter(t => t.done).length})</button><button data-act="export">Exporter mes données</button><button data-act="import">Importer une sauvegarde</button><button data-act="autos">Restaurer une copie automatique</button></div>` : '';
+  q('menu').innerHTML = st.menu ? `<div class="menu"><button data-act="done-view">Tâches faites (${data.tasks.filter(t => t.done).length})</button><button data-act="export">Exporter mes données</button><button data-act="export-journal">Exporter le journal</button><button data-act="import">Importer une sauvegarde</button><button data-act="autos">Restaurer une copie automatique</button></div>` : '';
   q('toast').innerHTML = st.toast ? `<div class="ts"><span>${esc(st.toast.msg)}</span>${st.toast.undo ? '<button data-act="undo">Annuler</button>' : ''}</div>` : '';
 }
 function render() {
@@ -360,13 +398,19 @@ function render() {
 }
 
 // ---------- Export / import ----------
-async function doExport() {
-  const json = JSON.stringify(MM.backupObject(data, now()), null, 1);
-  const name = `MonMemo-sauvegarde-${iso(now())}.json`;
+function doExport() {
+  return shareFile(`MonMemo-sauvegarde-${iso(now())}.json`, MM.backupObject(data, now()), 'Sauvegarde MonMémo', 'Envoyer la sauvegarde');
+}
+function doExportJournal() {
+  return shareFile(`MonMemo-journal-${iso(now())}.json`, MM.journalExport(journal, now()), 'Journal MonMémo', 'Envoyer le journal');
+}
+// Écrit l'objet dans un fichier temporaire et ouvre la fenêtre de partage du téléphone.
+async function shareFile(name, obj, title, dialogTitle) {
+  const json = JSON.stringify(obj, null, 1);
   if (!FS || !Share || !native) { toast("L'export fonctionne dans l'app installée."); return; }
   try {
     const w = await FS.writeFile({ path: name, data: json, directory: 'CACHE', encoding: 'utf8' });
-    await Share.share({ title: 'Sauvegarde MonMémo', text: `Sauvegarde MonMémo du ${fdate(now())}`, files: [w.uri], dialogTitle: 'Envoyer la sauvegarde' });
+    await Share.share({ title, text: `${title} du ${fdate(now())}`, files: [w.uri], dialogTitle });
   } catch (e) { if (!/cancel/i.test(String(e && e.message))) toast('Export impossible : ' + (e && e.message)); }
 }
 let pendingImport = null;
@@ -430,10 +474,13 @@ document.addEventListener('click', e => {
     case 'menu': st.menu = !st.menu; return paint();
     case 'new': draft = toDraft(null); st.view = 'edit'; render(); document.getElementById('fTitle').focus(); return;
     case 'open': return t && openTask(t);
-    case 'check': return t && doDone(t);
+    case 'check': return t && doDone(t, 'liste');
     case 'home': st.view = 'home'; return render();
     case 'done-view': st.menu = false; st.view = 'done'; return render();
-    case 'reopen': snap(); t.done = false; t.doneAt = null; toast('Tâche rouverte.', true); return commit();
+    case 'reopen': {
+      const e = entry('rouvrir', t, 'faites'); logAction(e); snap(e);
+      t.done = false; t.doneAt = null; toast('Tâche rouverte.', true); return commit();
+    }
     case 'save': return save();
     case 'mode': harvest(); draft.mode = b.dataset.v; if (draft.mode === 'rem' && !draft.rems.length) addRem(); return render();
     case 'add-rem': harvest(); addRem(); return render();
@@ -444,20 +491,21 @@ document.addEventListener('click', e => {
       return render();
     }
     case 'del-rem': harvest(); draft.rems = draft.rems.filter(x => x.id !== id); if (draft.open === id) draft.open = null; return render();
-    case 'f-done': { const x = byId(draft.id); st.view = 'home'; return x && doDone(x); }
+    case 'f-done': { const x = byId(draft.id); st.view = 'home'; return x && doDone(x, 'ecran-tache'); }
     case 'f-post': st.dlg = { k: 'post', id: draft.id }; return paint();
     case 'f-del': st.dlg = { k: 'del', id: draft.id }; return paint();
-    case 'post': { const x = byId(st.dlg.id); st.dlg = null; st.view = 'home'; return x && doPostpone(x, b.dataset.v); }
+    case 'post': { const x = byId(st.dlg.id); st.dlg = null; st.view = 'home'; return x && doPostpone(x, b.dataset.v, null, null, 'ecran-tache'); }
     case 'post-c': {
       const dd = document.getElementById('pD').value, hh = document.getElementById('pT').value || MM.DEFAULT_TIME;
       if (!dd) return;
       const x = byId(st.dlg.id); st.dlg = null; st.view = 'home';
-      return x && doPostpone(x, 'c', new Date(dd + 'T' + hh).getTime());
+      return x && doPostpone(x, 'c', new Date(dd + 'T' + hh).getTime(), null, 'ecran-tache');
     }
-    case 'del-ok': { const x = st.dlg.id; st.dlg = null; st.view = 'home'; return doDelete(x); }
-    case 'row-del': return doDelete(id);
+    case 'del-ok': { const x = st.dlg.id; st.dlg = null; st.view = 'home'; return doDelete(x, 'ecran-tache'); }
+    case 'row-del': return doDelete(id, 'appui-long');
     case 'close': case 'veil': st.dlg = null; pendingImport = null; return paint();
     case 'export': st.menu = false; paint(); return doExport();
+    case 'export-journal': st.menu = false; paint(); return doExportJournal();
     case 'autos': st.menu = false; paint(); return showAutoBackups();
     case 'auto-pick': return pickAutoBackup(b.dataset.v);
     case 'import': st.menu = false; st.dlg = null; paint(); { const f = document.getElementById('impFile'); f.value = ''; f.click(); } return;
@@ -467,7 +515,9 @@ document.addEventListener('click', e => {
     case 'perm-notif': return checkPerms(true);
     case 'perm-exact': return LN && LN.changeExactNotificationSetting().then(() => checkPerms(false)).catch(e => toast("Impossible d'ouvrir le réglage : " + (e && e.message)));
     case 'retry-sync': return retrySync();
-    case 'undo': if (undoSnap) { data.tasks = JSON.parse(undoSnap); undoSnap = null; } st.toast = null; return commit();
+    case 'undo':
+      if (undoOf) logAction({ at: now(), a: 'annuler', src: 'message', id: undoOf.id, title: undoOf.title, kind: undoOf.kind, undid: undoOf.a });
+      if (undoSnap) { data.tasks = JSON.parse(undoSnap); undoSnap = null; } undoOf = null; st.toast = null; return commit();
   }
 });
 document.addEventListener('change', e => {

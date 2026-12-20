@@ -299,4 +299,40 @@ test('heures proposées : 9h à 19h, toutes les deux heures', () => {
   assert.deepEqual([...MM.QUICK_TIMES].map(x => MM.timeLabel(x, true)), ['9h', '11h', '13h', '15h', '17h', '19h']);
   assert.equal(MM.timeLabel('10:30', true), '10h30');
 });
+// ---------- Journal des actions ----------
+test('journal : une ligne dit l’action, d’où elle vient, la tâche et le retard', () => {
+  const t = { id: 'x', title: 'Test', done: false, rem: [{ id: 'r', at: T('2026-12-20T09:00') }], rec: null };
+  const e = MM.journalEntry('fait', t, 'liste', T('2026-12-20T09:25'));
+  assert.deepEqual({ ...e }, { at: T('2026-12-20T09:25'), a: 'fait', src: 'liste', id: 'x', title: 'Test', kind: 'unique', late: 25 });
+  assert.equal(MM.journalEntry('fait', t, 'liste', T('2026-12-20T08:00')).late, undefined, 'pas en retard : pas de retard noté');
+  assert.equal(MM.journalEntry('plus1h', t, 'notification', T('2026-12-20T10:00'), T('2026-12-20T09:50')).late, 10, 'depuis une notification : retard sur ce rappel-là');
+});
+test('journal : type de rappel, et à la création, le nombre de rappels et l’échéance', () => {
+  const now = T('2026-12-20T10:00');
+  const two = { id: 'x', title: 'Test', rem: [{ at: T('2026-12-21T09:00') }, { at: T('2026-12-20T12:00') }], rec: null };
+  const e = MM.journalEntry('creer', two, 'ecran-tache', now);
+  assert.deepEqual([e.kind, e.nRem, e.dans], ['unique', 2, 120]);
+  const rec = { id: 'y', title: 'Test', rem: [], rec: { type: 'daily', time: '11:00' }, next: T('2026-12-20T11:00'), base: T('2026-12-20T11:00') };
+  assert.deepEqual([MM.journalEntry('creer', rec, 'ecran-tache', now).kind, MM.journalEntry('creer', rec, 'ecran-tache', now).dans], ['repete', 60]);
+  const none = MM.journalEntry('creer', { id: 'z', title: 'Test', rem: [], rec: null }, 'ecran-tache', now);
+  assert.deepEqual([none.kind, none.nRem, none.dans], ['aucun', undefined, undefined]);
+});
+test('journal : les lignes de plus de 6 mois sont effacées', () => {
+  const now = T('2026-12-20T10:00');
+  const old = { at: now - (MM.JOURNAL_DAYS + 1) * MM.D }, recent = { at: now - 10 * MM.D }, e = { at: now };
+  assert.deepEqual([...MM.journalAdd([old, recent], e, now).map(x => x.at)], [recent.at, now]);
+});
+test('journal : lecture du stockage (vide, lisible, illisible, plus récent)', () => {
+  assert.equal(MM.journalRead(null).state, 'empty');
+  assert.deepEqual(JSON.parse(JSON.stringify(MM.journalRead(MM.journalStored([{ at: 1 }])))), { state: 'ok', entries: [{ at: 1 }] });
+  assert.equal(MM.journalRead('{').state, 'bad');
+  assert.equal(MM.journalRead('{"entries":"non"}').state, 'bad');
+  assert.equal(MM.journalRead(JSON.stringify({ version: MM.JOURNAL_VERSION + 1, entries: [] })).state, 'newer');
+});
+test('journal : le fichier exporté donne les dates en clair', () => {
+  const x = MM.journalExport([{ at: T('2026-12-20T09:05'), a: 'plus1h', to: T('2026-12-20T10:05') }], T('2026-12-20T12:00'));
+  assert.equal(x.kind, 'journal');
+  assert.deepEqual([x.entries[0].quand, x.entries[0].vers, x.entries[0].a], ['2026-12-20 09:05', '2026-12-20 10:05', 'plus1h']);
+});
+
 console.log(`\n${n} tests réussis`);

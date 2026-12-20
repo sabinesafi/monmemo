@@ -14,9 +14,12 @@ const tick = () => new Promise(r => setTimeout(r, 20));
 // format : simule une future version de l'appli { version, migrations } (format des données).
 // docs : fichiers déjà présents dans Documents/ du téléphone (chemin → contenu).
 // locked : fichiers de Documents/ créés par une installation précédente de l'appli (écriture et suppression refusées).
-async function startApp({ stored = null, getFails = false, pending = [], delivered = [], fail = {}, format = null, docs = {}, locked = [] } = {}) {
+// journal : texte enregistré sous la clé « monmemo-journal ».
+async function startApp({ stored = null, getFails = false, pending = [], delivered = [], fail = {}, format = null, docs = {}, locked = [], journal = null } = {}) {
   const log = { set: [], cancel: [], schedule: [], removed: [] };
   const store = new Map(stored == null ? [] : [['monmemo', stored]]);
+  if (journal != null) store.set('monmemo-journal', journal);
+  const notifListeners = {};
   const Preferences = {
     async get({ key }) { if (getFails) throw new Error('lecture'); return { value: store.has(key) ? store.get(key) : null }; },
     async set({ key, value }) { log.set.push(key); store.set(key, value); },
@@ -31,7 +34,7 @@ async function startApp({ stored = null, getFails = false, pending = [], deliver
     async requestPermissions() { return { display: 'granted' }; },
     async checkExactNotificationSetting() { return { exact_alarm: 'granted' }; },
     async createChannel() { if (fail.channel) throw new Error('canal'); log.channel = (log.channel || 0) + 1; },
-    async registerActionTypes() {}, addListener() {},
+    async registerActionTypes() {}, addListener(type, fn) { notifListeners[type] = fn; },
   };
   const App = { addListener() {}, async minimizeApp() {} };
   const documents = new Map(Object.entries(docs));
@@ -90,7 +93,13 @@ async function startApp({ stored = null, getFails = false, pending = [], deliver
   const runTimer = ms => { const t = waiting(ms).pop(); assert.ok(t, 'minuteur de ' + ms + ' ms attendu'); t.cleared = true; t.fn(); };
   // Simule le choix d'une valeur dans le calendrier ou l'horloge d'Android (champ id).
   const change = async id => { handlers.change({ target: { id, matches: () => false } }); await tick(); };
-  return { log, store, documents, importBackup, press, handlersChange, fail, winHandlers, el, pointer, runTimer, waiting, change, html: () => el('view').innerHTML + el('toast').innerHTML, dlg: () => el('dlg').innerHTML };
+  // Simule un appui sur un bouton d'une notification (actionId : 'fait', 'plus1h', 'demain', 'tap').
+  async function notif(actionId, extra) {
+    notifListeners.localNotificationActionPerformed({ actionId, notification: { extra } });
+    for (let i = 0; i < 5; i++) await tick();
+  }
+  const journalEntries = () => JSON.parse(store.get('monmemo-journal')).entries;
+  return { log, store, notif, journalEntries, documents, importBackup, press, handlersChange, fail, winHandlers, el, pointer, runTimer, waiting, change, html: () => el('view').innerHTML + el('toast').innerHTML, dlg: () => el('dlg').innerHTML };
 }
 
 let n = 0;
@@ -432,4 +441,67 @@ await test('appui long : faire défiler la liste ne déclenche rien', async () =
   await app.press('open', undefined, 'a');
   assert.ok(app.html().includes('Tâche') && !app.html().includes('data-act="row-del"'), 'la tâche s’ouvre normalement');
 });
+// ---------- Journal des actions ----------
+await test('journal : « Fait » dans la liste puis « Annuler » sont enregistrés, avec le titre', async () => {
+  const app = await startApp({ stored: twoTasks() });
+  await app.press('check', undefined, 'a');
+  await app.press('undo');
+  const [done, undo] = app.journalEntries();
+  assert.deepEqual([done.a, done.src, done.id, done.title, done.kind], ['fait', 'liste', 'a', 'Tâche a', 'unique']);
+  assert.deepEqual([undo.a, undo.undid, undo.id], ['annuler', 'fait', 'a']);
+  assert.equal(JSON.parse(app.store.get('monmemo')).tasks.length, 2, 'les tâches ne contiennent pas le journal');
+});
+await test('journal : « +1h » depuis une notification, avec le retard et la nouvelle heure', async () => {
+  const rappel = Date.now() - 40 * 60000;
+  const stored = JSON.stringify({ version: 1, tasks: [{ id: 'a', title: 'Test', done: false, rem: [{ id: 'r', at: rappel }], rec: null }] });
+  const app = await startApp({ stored });
+  await app.notif('plus1h', { k: 't', taskId: 'a', at: rappel });
+  const [e] = app.journalEntries();
+  assert.deepEqual([e.a, e.src, e.late], ['plus1h', 'notification', 40]);
+  assert.equal(e.to, JSON.parse(app.store.get('monmemo')).tasks[0].rem[0].at);
+});
+await test('journal : appui sur une notification, suppression par appui long', async () => {
+  const app = await startApp({ stored: twoTasks() });
+  await app.notif('tap', { k: 't', taskId: 'a', at: Date.now() });
+  await app.press('home');
+  await app.press('row-del', undefined, 'b');
+  assert.deepEqual(app.journalEntries().map(e => e.a + '/' + e.src), ['ouvrir/notification', 'supprimer/appui-long']);
+});
+await test('journal : création d’une tâche, avec son type de rappel', async () => {
+  const app = await startApp();
+  await newTask(app, 'Test journal');
+  await app.press('save');
+  const [e] = app.journalEntries();
+  assert.deepEqual([e.a, e.title, e.kind, e.nRem], ['creer', 'Test journal', 'unique', 1]);
+  assert.ok(e.dans > 0, 'dans combien de minutes arrive le rappel');
+});
+await test('journal : écran de la tâche (modifier, reporter, fait) et « Rouvrir »', async () => {
+  const app = await startApp({ stored: twoTasks() });
+  await app.press('open', undefined, 'a');
+  app.el('fTitle').value = 'Tâche a renommée';
+  await app.press('save');
+  await app.press('open', undefined, 'a');
+  await app.press('f-post');
+  await app.press('post', 'd');
+  await app.press('open', undefined, 'b');
+  await app.press('f-done');
+  await app.press('reopen', undefined, 'b');
+  assert.deepEqual(app.journalEntries().map(e => e.a + '/' + e.src), ['modifier/ecran-tache', 'demain/ecran-tache', 'fait/ecran-tache', 'rouvrir/faites']);
+  assert.equal(app.journalEntries()[0].title, 'Tâche a renommée', 'le titre au moment de l’action');
+  assert.equal(JSON.parse(app.store.get('monmemo')).tasks.find(t => t.id === 'b').done, false);
+});
+await test('journal illisible : une copie est gardée à part et un nouveau journal commence', async () => {
+  const app = await startApp({ stored: twoTasks(), journal: 'pas du json' });
+  await app.press('check', undefined, 'a');
+  assert.equal(app.store.get('monmemo-journal-illisible'), 'pas du json');
+  assert.deepEqual(app.journalEntries().map(e => e.a), ['fait']);
+});
+await test('journal d’une version plus récente : il n’est jamais réécrit', async () => {
+  const futur = JSON.stringify({ version: 99, entries: [{ at: 1, a: 'inconnue' }] });
+  const app = await startApp({ stored: twoTasks(), journal: futur });
+  await app.press('check', undefined, 'a');
+  assert.equal(app.store.get('monmemo-journal'), futur);
+  assert.equal(JSON.parse(app.store.get('monmemo')).tasks.find(t => t.id === 'a').done, true, 'l’action elle-même est faite');
+});
+
 console.log(`\n${n} tests réussis`);

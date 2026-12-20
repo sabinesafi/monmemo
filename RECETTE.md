@@ -230,3 +230,16 @@ automatiquement quand l'appli est réinstallée, ou sur un nouveau téléphone.
 - [ ] 17.3 Faire défiler la liste en posant le doigt sur une tâche : aucun bouton n'apparaît.
 - [ ] 17.4 Appui long puis « Supprimer » : la tâche disparaît tout de suite, sans fenêtre de confirmation,
       avec « Tâche supprimée. Annuler ». « Annuler » la remet.
+
+### 18. Journal des actions
+
+Le journal n'affiche rien dans l'appli : on le vérifie en l'exportant.
+
+- [ ] 18.1 Menu ⋮ : « Exporter le journal » apparaît sous « Exporter mes données ».
+- [ ] 18.2 Créer une tâche « Test journal » avec un rappel dans 2 minutes, attendre la notification,
+      appuyer sur « +1h ». Puis dans l'appli, cocher « Test journal » et appuyer sur « Annuler ».
+- [ ] 18.3 Menu ⋮ › « Exporter le journal » : la fenêtre de partage s'ouvre avec le fichier
+      `MonMemo-journal-AAAA-MM-JJ.json`. S'envoyer le fichier.
+- [ ] 18.4 Le fichier contient, dans l'ordre : « creer », « plus1h » (avec « notification »),
+      « fait » (avec « liste ») et « annuler », chacun avec le titre « Test journal » et l'heure.
+- [ ] 18.5 « Exporter mes données » fonctionne toujours comme avant (point 1).

@@ -58,6 +58,10 @@ notifications directement, on modifie les tâches puis on resynchronise.
   `npm test` vérifie que toutes les anciennes sauvegardes restent lisibles.
 - Des données d'un format plus récent que l'appli ne sont jamais lues ni écrasées
   (bandeau au démarrage, refus à l'import).
+- Journal des actions (clé `monmemo-journal`, `MM.journalEntry`) : une ligne par action
+  sur une tâche, gardée 6 mois, exportée par le menu ⋮ pour analyser l'usage. Il a son
+  propre format (`MM.JOURNAL_VERSION`), à part des sauvegardes. Toute nouvelle action
+  de l'interface sur une tâche ajoute sa ligne au journal.
 
 ## Mode de travail
 

@@ -265,6 +265,55 @@
     return new Date(y, m - 1, d).getTime();
   }
 
+  // ---------- Journal des actions ----------
+  // Une ligne par action (Fait, +1h, création…), gardée dans le téléphone pour analyser l'usage
+  // de l'appli. Rangé à part des tâches : le format des sauvegardes ne change pas.
+  // Le journal a son propre numéro de format (JOURNAL_VERSION) ; un journal plus récent
+  // que l'appli n'est jamais réécrit.
+  const JOURNAL_VERSION = 1;
+  const JOURNAL_DAYS = 183; // environ 6 mois ; les lignes plus anciennes sont effacées
+  // Type de rappel d'une tâche : 'repete', 'unique' (une ou plusieurs dates) ou 'aucun'.
+  const taskKind = t => t.rec ? 'repete' : t.rem && t.rem.length ? 'unique' : 'aucun';
+  const minutes = ms => Math.round(ms / 60000);
+  // Une ligne du journal, à calculer AVANT de modifier la tâche.
+  // a : action ('fait', 'plus1h', 'demain', 'reporter', 'supprimer', 'creer', 'modifier',
+  // 'rouvrir', 'ouvrir', 'annuler'). src : d'où vient l'action ('notification', 'liste',
+  // 'ecran-tache', 'appui-long', 'faites'). which : heure du rappel visé (action depuis une notification).
+  // late : minutes écoulées depuis le rappel en retard visé (absent si la tâche n'est pas en retard).
+  function journalEntry(a, t, src, now, which) {
+    const e = { at: now, a, src, id: t.id, title: t.title, kind: taskKind(t) };
+    const due = which || (status(t, now) === 'over' ? overAt(t, now) : null);
+    if (due && due <= now) e.late = minutes(now - due);
+    // Création : nombre de rappels, et dans combien de minutes arrive le premier.
+    if (a === 'creer' && e.kind !== 'aucun') {
+      if (!t.rec) e.nRem = t.rem.length;
+      const first = t.rec ? t.next : Math.min(...t.rem.map(r => r.at));
+      if (first != null) e.dans = minutes(first - now);
+    }
+    return e;
+  }
+  // Ajoute une ligne et efface celles de plus de JOURNAL_DAYS jours.
+  function journalAdd(entries, e, now) {
+    return [...entries.filter(x => x.at > now - JOURNAL_DAYS * D), e];
+  }
+  // Lit le journal enregistré dans le téléphone.
+  // 'empty' (rien encore), 'ok', 'bad' (illisible), 'newer' (écrit par une version plus récente).
+  function journalRead(raw) {
+    if (raw == null || raw === '') return { state: 'empty', entries: [] };
+    let o;
+    try { o = JSON.parse(raw); } catch (e) { return { state: 'bad', entries: [] }; }
+    if (!o || !Array.isArray(o.entries) || typeof o.version !== 'number') return { state: 'bad', entries: [] };
+    if (o.version > JOURNAL_VERSION) return { state: 'newer', entries: [] };
+    return { state: 'ok', entries: o.entries };
+  }
+  const journalStored = entries => JSON.stringify({ version: JOURNAL_VERSION, entries });
+  // Contenu du fichier « Exporter le journal ». Chaque ligne reçoit aussi sa date lisible.
+  function journalExport(entries, t) {
+    const local = x => iso(x) + ' ' + hm(x);
+    return { app: 'MonMémo', kind: 'journal', version: JOURNAL_VERSION, exportedAt: new Date(t).toISOString(),
+      entries: entries.map(e => ({ quand: local(e.at), ...e, ...(e.to ? { vers: local(e.to) } : {}) })) };
+  }
+
   // ---------- Choix rapide du jour et de l'heure d'un rappel ----------
   const QUICK_DAYS = 6;                                                  // aujourd'hui + 5 jours
   const QUICK_TIMES = ['09:00', '11:00', '13:00', '15:00', '17:00', '19:00'];
@@ -291,5 +340,5 @@
     return fmt(new Date(y, mo - 1, d, 12), { weekday: 'long', day: 'numeric', month: 'long' }) + ' à ' + timeLabel(time);
   }
 
-  root.MM = { FORMAT_VERSION, MIGRATIONS, migrate, H, D, WD, DEFAULT_TIME, pad, mid, iso, hm, at, matches, occAfter, anchorFor, recLabel, norm, status, overAt, nextAt, overdueAt, markDone, postpone, nid, desiredNotifications, syncPlan, deliveredToRemove, toNative, parseBackup, isValidData, readStored, backupObject, AUTO_DIR, AUTO_KEEP, autoBackupName, autoBackupList, autoBackupsToDelete, autoBackupDay, QUICK_TIMES, timeLabel, dayChoices, defaultRem, remSummary };
+  root.MM = { FORMAT_VERSION, MIGRATIONS, migrate, H, D, WD, DEFAULT_TIME, pad, mid, iso, hm, at, matches, occAfter, anchorFor, recLabel, norm, status, overAt, nextAt, overdueAt, markDone, postpone, nid, desiredNotifications, syncPlan, deliveredToRemove, toNative, parseBackup, isValidData, readStored, backupObject, AUTO_DIR, AUTO_KEEP, autoBackupName, autoBackupList, autoBackupsToDelete, autoBackupDay, QUICK_TIMES, timeLabel, dayChoices, defaultRem, remSummary, JOURNAL_VERSION, JOURNAL_DAYS, taskKind, journalEntry, journalAdd, journalRead, journalStored, journalExport };
 })(typeof window !== 'undefined' ? window : globalThis);
