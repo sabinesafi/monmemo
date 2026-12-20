@@ -243,3 +243,5 @@ Le journal n'affiche rien dans l'appli : on le vérifie en l'exportant.
 - [ ] 18.4 Le fichier contient, dans l'ordre : « creer », « plus1h » (avec « notification »),
       « fait » (avec « liste ») et « annuler », chacun avec le titre « Test journal » et l'heure.
 - [ ] 18.5 « Exporter mes données » fonctionne toujours comme avant (point 1).
+- [ ] 18.6 Menu ⋮ › « Restaurer une copie automatique » › la copie d'aujourd'hui › « Remplacer mes données ».
+      Puis « Exporter le journal » : les lignes de 18.4 sont toujours là, chacune une seule fois.

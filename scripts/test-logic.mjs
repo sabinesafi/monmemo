@@ -329,6 +329,25 @@ test('journal : lecture du stockage (vide, lisible, illisible, plus récent)', (
   assert.equal(MM.journalRead('{"entries":"non"}').state, 'bad');
   assert.equal(MM.journalRead(JSON.stringify({ version: MM.JOURNAL_VERSION + 1, entries: [] })).state, 'newer');
 });
+test('journal : réunion avec celui d’une sauvegarde, sans doublon, dans l’ordre, 6 mois au plus', () => {
+  const now = T('2026-12-20T10:00');
+  const e = (at, a, id) => ({ at: T(at), a, id });
+  const mine = [e('2026-12-10T09:00', 'fait', 'x'), e('2026-12-20T09:00', 'plus1h', 'y')];
+  const other = [e('2026-01-01T09:00', 'fait', 'w'), e('2026-12-01T09:00', 'demain', 'v'), e('2026-12-10T09:00', 'fait', 'x')];
+  assert.deepEqual([...MM.journalMerge(mine, other, now).map(x => x.a + x.id)], ['demainv', 'faitx', 'plus1hy']);
+});
+test('sauvegarde : le journal y est copié et se relit ; ligne mal formée ignorée ; format 1 sans journal', () => {
+  const d = { lists: [], tasks: [{ id: 'a', title: 'Pain', rem: [] }] };
+  const j = [{ at: T('2026-12-20T09:00'), a: 'fait', id: 'a', title: 'Pain' }];
+  const r = MM.parseBackup(JSON.stringify(MM.backupObject(d, T('2026-12-20T12:00'), j)));
+  assert.deepEqual(JSON.parse(JSON.stringify(MM.backupJournal(r.data))), j);
+  assert.equal(MM.backupJournal({ journal: [null, { a: 'fait' }, ...j] }).length, 1);
+  assert.equal(MM.backupJournal({ journal: 'non' }).length, 0);
+  const v1 = MM.parseBackup(JSON.stringify({ app: 'MonMémo', version: 1, tasks: d.tasks }));
+  assert.equal(v1.state, 'ok');
+  assert.deepEqual(JSON.parse(JSON.stringify(v1.data.tasks)), d.tasks, 'format 1 → 2 : tâches inchangées');
+  assert.equal(MM.backupJournal(v1.data).length, 0);
+});
 test('journal : le fichier exporté donne les dates en clair', () => {
   const x = MM.journalExport([{ at: T('2026-12-20T09:05'), a: 'plus1h', to: T('2026-12-20T10:05') }], T('2026-12-20T12:00'));
   assert.equal(x.kind, 'journal');

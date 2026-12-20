@@ -60,7 +60,9 @@ notifications directement, on modifie les tâches puis on resynchronise.
   (bandeau au démarrage, refus à l'import).
 - Journal des actions (clé `monmemo-journal`, `MM.journalEntry`) : une ligne par action
   sur une tâche, gardée 6 mois, exportée par le menu ⋮ pour analyser l'usage. Il a son
-  propre format (`MM.JOURNAL_VERSION`), à part des sauvegardes. Toute nouvelle action
+  propre format (`MM.JOURNAL_VERSION`) dans le téléphone. Il est aussi copié dans les
+  sauvegardes (format 2, champ `journal`) ; restaurer une sauvegarde réunit son journal
+  à celui du téléphone (`MM.journalMerge`), sans rien effacer. Toute nouvelle action
   de l'interface sur une tâche ajoute sa ligne au journal.
 
 ## Mode de travail

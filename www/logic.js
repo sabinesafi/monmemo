@@ -184,9 +184,11 @@
   // Pour changer le format : passer FORMAT_VERSION à N+1, ajouter MIGRATIONS[N] qui transforme
   // des données au format N en données au format N+1, et ajouter dans scripts/fixtures/
   // un exemple de sauvegarde au format N+1 (les anciens exemples ne sont jamais supprimés).
-  const FORMAT_VERSION = 1;
+  const FORMAT_VERSION = 2;
   const MIGRATIONS = {
-    // 1: o => { … ; return o; },   // format 1 → format 2
+    // Format 2 : une sauvegarde peut contenir le journal des actions (champ `journal`).
+    // Les tâches ne changent pas ; une sauvegarde du format 1 n'a simplement pas de journal.
+    1: o => o,
   };
 
   // Met des données lues (objet JSON) au format actuel, sans modifier l'objet reçu.
@@ -238,8 +240,9 @@
 
   // ---------- Sauvegardes ----------
   // Contenu d'un fichier de sauvegarde (export manuel et copie automatique) : lisible par parseBackup.
-  function backupObject(d, t) {
-    return { app: 'MonMémo', version: FORMAT_VERSION, exportedAt: new Date(t).toISOString(), lists: d.lists, tasks: d.tasks };
+  // journal : lignes du journal des actions, copiées avec les tâches.
+  function backupObject(d, t, journal = []) {
+    return { app: 'MonMémo', version: FORMAT_VERSION, exportedAt: new Date(t).toISOString(), lists: d.lists, tasks: d.tasks, journal };
   }
   // Copie automatique : un fichier par jour dans Documents/MonMemo du téléphone, réécrit à
   // chaque changement de la journée. On garde les AUTO_KEEP plus récents (jours avec changement).
@@ -306,6 +309,19 @@
     if (o.version > JOURNAL_VERSION) return { state: 'newer', entries: [] };
     return { state: 'ok', entries: o.entries };
   }
+  // Les lignes du journal contenues dans une sauvegarde lue (aucune avant le format 2).
+  // Une ligne mal formée est ignorée, sans refuser la sauvegarde.
+  function backupJournal(o) {
+    return Array.isArray(o && o.journal) ? o.journal.filter(e => e && Number.isFinite(e.at) && typeof e.a === 'string') : [];
+  }
+  // Réunit le journal du téléphone et celui d'une sauvegarde restaurée : rien n'est perdu
+  // de part et d'autre, une ligne présente des deux côtés n'est gardée qu'une fois.
+  function journalMerge(mine, other, now) {
+    const key = e => e.at + '|' + e.a + '|' + e.id;
+    const seen = new Set(mine.map(key));
+    const all = [...mine, ...other.filter(e => !seen.has(key(e)) && seen.add(key(e)))];
+    return all.filter(e => e.at > now - JOURNAL_DAYS * D).sort((x, y) => x.at - y.at);
+  }
   const journalStored = entries => JSON.stringify({ version: JOURNAL_VERSION, entries });
   // Contenu du fichier « Exporter le journal ». Chaque ligne reçoit aussi sa date lisible.
   function journalExport(entries, t) {
@@ -340,5 +356,5 @@
     return fmt(new Date(y, mo - 1, d, 12), { weekday: 'long', day: 'numeric', month: 'long' }) + ' à ' + timeLabel(time);
   }
 
-  root.MM = { FORMAT_VERSION, MIGRATIONS, migrate, H, D, WD, DEFAULT_TIME, pad, mid, iso, hm, at, matches, occAfter, anchorFor, recLabel, norm, status, overAt, nextAt, overdueAt, markDone, postpone, nid, desiredNotifications, syncPlan, deliveredToRemove, toNative, parseBackup, isValidData, readStored, backupObject, AUTO_DIR, AUTO_KEEP, autoBackupName, autoBackupList, autoBackupsToDelete, autoBackupDay, QUICK_TIMES, timeLabel, dayChoices, defaultRem, remSummary, JOURNAL_VERSION, JOURNAL_DAYS, taskKind, journalEntry, journalAdd, journalRead, journalStored, journalExport };
+  root.MM = { FORMAT_VERSION, MIGRATIONS, migrate, H, D, WD, DEFAULT_TIME, pad, mid, iso, hm, at, matches, occAfter, anchorFor, recLabel, norm, status, overAt, nextAt, overdueAt, markDone, postpone, nid, desiredNotifications, syncPlan, deliveredToRemove, toNative, parseBackup, isValidData, readStored, backupObject, AUTO_DIR, AUTO_KEEP, autoBackupName, autoBackupList, autoBackupsToDelete, autoBackupDay, QUICK_TIMES, timeLabel, dayChoices, defaultRem, remSummary, JOURNAL_VERSION, JOURNAL_DAYS, taskKind, journalEntry, journalAdd, journalRead, journalStored, journalExport, backupJournal, journalMerge };
 })(typeof window !== 'undefined' ? window : globalThis);

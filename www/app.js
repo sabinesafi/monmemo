@@ -67,6 +67,9 @@ async function loadJournal() {
 async function logAction(e) {
   if (journalBlocked) return;
   journal = MM.journalAdd(journal, e, now());
+  await saveJournal();
+}
+async function saveJournal() {
   const raw = MM.journalStored(journal);
   try { if (Pref) await Pref.set({ key: KEY_JOURNAL, value: raw }); else localStorage.setItem(KEY_JOURNAL, raw); }
   catch (err) { console.error('Journal non enregistré', err); }
@@ -94,7 +97,7 @@ async function persist() {
 let backupChain = Promise.resolve();
 function autoBackup() {
   if (!FS || !native) return backupChain;
-  const t = now(), json = JSON.stringify(MM.backupObject(data, t), null, 1);
+  const t = now(), json = JSON.stringify(MM.backupObject(data, t, journal), null, 1);
   backupChain = backupChain.then(() => writeAutoBackup(t, json)).catch(e => {
     console.error('copie automatique', e);
     if (!st.backupWarned) { st.backupWarned = true; toast("La copie automatique n'a pas pu être faite. Tes tâches sont bien enregistrées dans l'appli."); }
@@ -363,10 +366,11 @@ function save() {
     t.rem = d.mode === 'rem' ? d.rems.filter(x => x.date).map(x => ({ id: x.id, at: new Date(x.date + 'T' + (x.time || MM.DEFAULT_TIME)).getTime() })) : [];
   }
   if (isNew) data.tasks.push(t);
+  MM.norm(t, now()); // calcule le prochain rappel d'une tâche répétée, noté dans le journal
+  logAction(entry(isNew ? 'creer' : 'modifier', t, 'ecran-tache')); // avant commit : la copie automatique contient la ligne
   st.view = 'home';
   toast(isNew ? 'Tâche créée.' : 'Tâche enregistrée.');
   commit();
-  logAction(entry(isNew ? 'creer' : 'modifier', t, 'ecran-tache')); // après commit : rappel répété calculé
 }
 
 function dlgHtml() {
@@ -399,7 +403,7 @@ function render() {
 
 // ---------- Export / import ----------
 function doExport() {
-  return shareFile(`MonMemo-sauvegarde-${iso(now())}.json`, MM.backupObject(data, now()), 'Sauvegarde MonMémo', 'Envoyer la sauvegarde');
+  return shareFile(`MonMemo-sauvegarde-${iso(now())}.json`, MM.backupObject(data, now(), journal), 'Sauvegarde MonMémo', 'Envoyer la sauvegarde');
 }
 function doExportJournal() {
   return shareFile(`MonMemo-journal-${iso(now())}.json`, MM.journalExport(journal, now()), 'Journal MonMémo', 'Envoyer le journal');
@@ -510,7 +514,11 @@ document.addEventListener('click', e => {
     case 'auto-pick': return pickAutoBackup(b.dataset.v);
     case 'import': st.menu = false; st.dlg = null; paint(); { const f = document.getElementById('impFile'); f.value = ''; f.click(); } return;
     case 'import-ok':
-      if (pendingImport) { st.loadFailed = st.loadNewer = false; snap(); data.tasks = pendingImport.tasks; data.lists = pendingImport.lists || data.lists; pendingImport = null; }
+      if (pendingImport) {
+        st.loadFailed = st.loadNewer = false; snap(); data.tasks = pendingImport.tasks; data.lists = pendingImport.lists || data.lists;
+        if (!journalBlocked) { journal = MM.journalMerge(journal, MM.backupJournal(pendingImport), now()); saveJournal(); }
+        pendingImport = null;
+      }
       st.dlg = null; st.view = 'home'; toast('Sauvegarde importée.', true); return commit();
     case 'perm-notif': return checkPerms(true);
     case 'perm-exact': return LN && LN.changeExactNotificationSetting().then(() => checkPerms(false)).catch(e => toast("Impossible d'ouvrir le réglage : " + (e && e.message)));

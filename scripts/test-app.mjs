@@ -151,7 +151,7 @@ await test('démarrage : retire du volet la notification d’une tâche déjà f
   const app = await startApp({ stored: saved, delivered: [{ id: 7 }] });
   assert.deepEqual(app.log.removed, [7]);
 });
-const oneTask = () => JSON.stringify({ version: 1, tasks: [{ id: 'a', title: 'Pain', done: false, rem: [{ id: 'r', at: Date.now() + 864e5 }], rec: null }] });
+const oneTask = () => JSON.stringify({ version: 2, tasks: [{ id: 'a', title: 'Pain', done: false, rem: [{ id: 'r', at: Date.now() + 864e5 }], rec: null }] });
 await test('rappels impossibles à programmer : un bandeau le dit, « Réessayer » le fait disparaître', async () => {
   const app = await startApp({ stored: oneTask(), fail: { schedule: true } });
   assert.ok(app.html().includes("Les rappels n'ont pas pu être mis à jour"));
@@ -192,12 +192,12 @@ await test('première utilisation : l’appli démarre vide et enregistre normal
 
 
 // ---------- Format des données et migrations ----------
-const FUTURE = { version: 2, migrations: { 1: o => { o.tasks.forEach(t => { t.migree = true; }); return o; } } };
+const FUTURE = { version: 3, migrations: { 2: o => { o.tasks.forEach(t => { t.migree = true; }); return o; } } };
 await test('ancien format au démarrage : données migrées, enregistrées, et copie de l’original gardée', async () => {
   const old = oneTask();
   const app = await startApp({ stored: old, format: FUTURE });
   const saved = JSON.parse(app.store.get('monmemo'));
-  assert.equal(saved.version, 2);
+  assert.equal(saved.version, 3);
   assert.equal(saved.tasks[0].migree, true);
   assert.equal(app.store.get('monmemo-avant-migration'), old, 'copie exacte de l’original');
   assert.equal(app.log.schedule.filter(x => x.extra.k === 't').length, 1, 'les rappels restent programmés');
@@ -206,7 +206,7 @@ await test('ancien format au démarrage : données migrées, enregistrées, et c
 await test('format actuel au démarrage : pas de copie avant migration', async () => {
   const app = await startApp({ stored: oneTask() });
   assert.ok(!app.store.has('monmemo-avant-migration'));
-  assert.equal(JSON.parse(app.store.get('monmemo')).version, 1);
+  assert.equal(JSON.parse(app.store.get('monmemo')).version, 2);
 });
 await test('données d’une version plus récente au démarrage : rien n’est écrit ni annulé, un bandeau le dit', async () => {
   const newer = JSON.stringify({ version: 99, tasks: [{ id: 'a', title: 'Pain', rem: [] }] });
@@ -233,7 +233,7 @@ await test('import d’une sauvegarde d’un ancien format : migrée avant d’�
   const app = await startApp({ stored: oneTask(), format: FUTURE });
   await app.importBackup(JSON.stringify({ app: 'MonMémo', version: 1, tasks: [{ id: 'b', title: 'Lait', done: false, rem: [], rec: null }] }));
   const saved = JSON.parse(app.store.get('monmemo'));
-  assert.equal(saved.version, 2);
+  assert.equal(saved.version, 3);
   assert.equal(saved.tasks[0].title, 'Lait');
   assert.equal(saved.tasks[0].migree, true);
 });
@@ -400,7 +400,7 @@ await test('écran d’une tâche : « Annuler » et « Enregistrer » sont en b
 });
 
 // ---------- Appui long sur une tâche de la liste ----------
-const twoTasks = () => JSON.stringify({ version: 1, tasks: ['a', 'b'].map(id => ({ id, title: 'Tâche ' + id, done: false, rem: [{ id: 'r' + id, at: Date.now() + 864e5 }], rec: null })) });
+const twoTasks = () => JSON.stringify({ version: 2, tasks: ['a', 'b'].map(id => ({ id, title: 'Tâche ' + id, done: false, rem: [{ id: 'r' + id, at: Date.now() + 864e5 }], rec: null })) });
 await test('appui long : « Supprimer » apparaît, et le relâchement n’ouvre pas la tâche', async () => {
   const app = await startApp({ stored: twoTasks() });
   app.pointer('pointerdown', 'a');
@@ -489,6 +489,26 @@ await test('journal : écran de la tâche (modifier, reporter, fait) et « Rouvr
   assert.deepEqual(app.journalEntries().map(e => e.a + '/' + e.src), ['modifier/ecran-tache', 'demain/ecran-tache', 'fait/ecran-tache', 'rouvrir/faites']);
   assert.equal(app.journalEntries()[0].title, 'Tâche a renommée', 'le titre au moment de l’action');
   assert.equal(JSON.parse(app.store.get('monmemo')).tasks.find(t => t.id === 'b').done, false);
+});
+await test('journal : la copie automatique contient le journal, y compris la création qui vient d’être faite', async () => {
+  const app = await startApp();
+  await newTask(app, 'Test copie');
+  await app.press('save');
+  const copy = JSON.parse(app.documents.get(todayFile()));
+  assert.deepEqual(copy.journal.map(e => e.a + '/' + e.title), ['creer/Test copie']);
+});
+await test('journal : restaurer une sauvegarde ajoute son journal à celui du téléphone, sans doublon', async () => {
+  const mine = { at: Date.now() - 60000, a: 'fait', src: 'liste', id: 'a', title: 'Tâche a', kind: 'unique' };
+  const old = { at: Date.now() - 864e5, a: 'plus1h', src: 'notification', id: 'z', title: 'Ancienne', kind: 'unique' };
+  const app = await startApp({ stored: twoTasks(), journal: JSON.stringify({ version: 1, entries: [mine] }) });
+  await app.importBackup(JSON.stringify({ app: 'MonMémo', version: 2, tasks: [], journal: [old, mine] }));
+  assert.deepEqual(app.journalEntries().map(e => e.title), ['Ancienne', 'Tâche a']);
+});
+await test('journal : restaurer une sauvegarde sans journal (format 1) garde celui du téléphone', async () => {
+  const mine = { at: Date.now() - 60000, a: 'fait', src: 'liste', id: 'a', title: 'Tâche a', kind: 'unique' };
+  const app = await startApp({ stored: twoTasks(), journal: JSON.stringify({ version: 1, entries: [mine] }) });
+  await app.importBackup(JSON.stringify({ app: 'MonMémo', version: 1, tasks: [] }));
+  assert.deepEqual(app.journalEntries().map(e => e.title), ['Tâche a']);
 });
 await test('journal illisible : une copie est gardée à part et un nouveau journal commence', async () => {
   const app = await startApp({ stored: twoTasks(), journal: 'pas du json' });
