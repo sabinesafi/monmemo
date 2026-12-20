@@ -246,7 +246,7 @@ function doPostpone(t, mode, custom, which, src) {
 function doDelete(id, src) {
   const t = byId(id), e = t && entry('supprimer', t, src);
   if (e) logAction(e);
-  snap(e); st.armed = null; data.tasks = data.tasks.filter(x => x.id !== id); toast('Tâche supprimée.', true); commit();
+  snap(e); st.armed = null; data.tasks = data.tasks.filter(x => x.id !== id); toast(t ? 'Supprimée : ' + MM.shortTitle(t.title) : 'Tâche supprimée.', true); commit();
 }
 // Tâche répétée : supprime seulement l'occurrence en cours, la série continue.
 function doSkip(t, src) {

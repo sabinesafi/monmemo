@@ -229,7 +229,7 @@ automatiquement quand l'appli est réinstallée, ou sur un nouveau téléphone.
       Le bouton retour du téléphone le fait aussi disparaître.
 - [ ] 17.3 Faire défiler la liste en posant le doigt sur une tâche : aucun bouton n'apparaît.
 - [ ] 17.4 Appui long puis « Supprimer » : la tâche disparaît tout de suite, sans fenêtre de confirmation,
-      avec « Tâche supprimée. Annuler ». « Annuler » la remet.
+      avec « Supprimée : (titre de la tâche) Annuler ». « Annuler » la remet.
       (Pour une tâche répétée, une fenêtre demande d'abord : voir 19.)
 
 ### 18. Journal des actions
@@ -267,7 +267,7 @@ Créer une tâche « Test série » répétée tous les jours, à une heure qui 
 - [ ] 19.3 Ouvrir « Test série » : sous la fréquence, une phrase dit que les réglages valent pour toute la série.
       « Reporter » s'appelle « Reporter cette fois » dans la fenêtre, et précise que les suivants ne changent pas.
 - [ ] 19.4 Ouvrir « Test série » › « Supprimer » : la même fenêtre qu'en 19.1. « Toute la série » supprime la tâche,
-      avec « Tâche supprimée. Annuler ».
+      avec « Supprimée : (titre de la tâche) Annuler ».
 - [ ] 19.5 Pour une tâche non répétée, « Supprimer » fonctionne comme avant (17.4, et la fenêtre
       « Supprimer cette tâche ? » depuis l'écran de la tâche).
 - [ ] 19.6 Menu ⋮ › « Exporter le journal » : une ligne « sauter » donne l'occurrence supprimée
@@ -302,3 +302,8 @@ Créer « Test attente » avec un rappel **déjà passé** aujourd'hui, et une n
       (l'appli passe en arrière-plan) et la tâche n'est pas cochée. Noter si ça arrive souvent par erreur.
 - [ ] 20.11 Menu ⋮ › « Exporter le journal » : les reports de 20.4 et 20.5 sont notés avec « liste »,
       et le balayage de 20.6 avec « balayage ».
+- [ ] 20.12 En haut de la liste, « MonMémo » et le ⋮ sont **sous** la barre de l'heure et de la batterie,
+      pas dessous. En faisant défiler, rien ne passe sous l'heure. En bas de la liste, la dernière tâche
+      n'est pas cachée par la barre de navigation du téléphone. Même chose sur l'écran d'une tâche.
+- [ ] 20.13 Supprimer une tâche (appui long ou écran de la tâche) : le message en bas dit
+      « Supprimée : » suivi du titre (coupé par « … » s'il est long).

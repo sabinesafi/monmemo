@@ -444,4 +444,11 @@ test('balayage : la tâche est faite au-delà de 40 % de la largeur', () => {
   assert.equal(MM.swipeDone(300, 0), false, 'largeur inconnue : rien');
 });
 
+test('message en bas : titre raccourci à 40 caractères', () => {
+  assert.equal(MM.shortTitle('Pain'), 'Pain');
+  const long = 'Appeler la mairie pour le dossier de la cantine scolaire';
+  assert.equal(MM.shortTitle(long), 'Appeler la mairie pour le dossier de la…');
+  assert.ok(MM.shortTitle(long).length <= 40);
+});
+
 console.log(`\n${n} tests réussis`);

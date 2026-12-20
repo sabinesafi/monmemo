@@ -426,7 +426,7 @@ await test('appui long : « Supprimer » supprime sans confirmation, « Annuler 
   await app.press('row-del', undefined, 'a');
   assert.equal(app.dlg(), '', 'pas de fenêtre de confirmation');
   assert.deepEqual(JSON.parse(app.store.get('monmemo')).tasks.map(t => t.id), ['b']);
-  assert.ok(app.html().includes('Tâche supprimée.') && app.html().includes('data-act="undo"'));
+  assert.ok(app.html().includes('Supprimée : Tâche a') && app.html().includes('data-act="undo"'), 'le message reprend le titre');
   await app.press('undo');
   assert.deepEqual(JSON.parse(app.store.get('monmemo')).tasks.map(t => t.id), ['a', 'b']);
 });
@@ -717,6 +717,13 @@ await test('journal d’une version plus récente : il n’est jamais réécrit'
   await app.press('check', undefined, 'a');
   assert.equal(app.store.get('monmemo-journal'), futur);
   assert.equal(JSON.parse(app.store.get('monmemo')).tasks.find(t => t.id === 'a').done, true, 'l’action elle-même est faite');
+});
+
+await test('page : les marges des barres du téléphone passent par --st et --sb, jamais par env() seul', async () => {
+  // Bug : sur le téléphone, env(safe-area-inset-top) restait à 0 et le titre passait sous l'heure.
+  const css = src('index.html').replace(/\/\*[\s\S]*?\*\//g, '').replace(/:root\{--st:[^}]*\}/, '');
+  assert.ok(/--st:max\(env\(safe-area-inset-top,0px\),var\(--safe-area-inset-top,0px\)\)/.test(src('index.html')));
+  assert.ok(!/env\(safe-area-inset/.test(css), 'env(safe-area-inset-…) utilisé directement');
 });
 
 console.log(`\n${n} tests réussis`);
