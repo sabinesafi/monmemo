@@ -91,7 +91,10 @@ async function startApp({ stored = null, getFails = false, pending = [], deliver
   }
   const handlersChange = async file => { await handlers.change({ target: { id: 'impFile', files: [file] } }); await tick(); };
   // Simule un événement du doigt (pointerdown…) sur la ligne de la tâche id.
-  const pointer = (type, id, x = 0, y = 0) => handlers[type]({ clientX: x, clientY: y, target: { closest: sel => sel === '[data-lp]' ? { dataset: { lp: id } } : null } });
+  // Chaque ligne (li) fait 400 pixels de large ; rows[id].firstElementChild.style montre son déplacement.
+  const rows = {};
+  const rowOf = id => rows[id] || (rows[id] = { dataset: { lp: id }, offsetWidth: 400, firstElementChild: { style: {} } });
+  const pointer = (type, id, x = 0, y = 0) => handlers[type]({ clientX: x, clientY: y, target: { closest: sel => sel === '[data-lp]' ? rowOf(id) : null } });
   // Lance le dernier minuteur de cette durée (ms), comme si le temps avait passé.
   const waiting = ms => timers.filter(x => x.ms === ms && !x.cleared);
   const runTimer = ms => { const t = waiting(ms).pop(); assert.ok(t, 'minuteur de ' + ms + ' ms attendu'); t.cleared = true; t.fn(); };
@@ -103,7 +106,7 @@ async function startApp({ stored = null, getFails = false, pending = [], deliver
     for (let i = 0; i < 5; i++) await tick();
   }
   const journalEntries = () => JSON.parse(store.get('monmemo-journal')).entries;
-  return { log, store, notif, journalEntries, documents, importBackup, press, handlersChange, fail, winHandlers, el, pointer, runTimer, waiting, change, html: () => el('view').innerHTML + el('toast').innerHTML, dlg: () => el('dlg').innerHTML };
+  return { log, store, notif, journalEntries, documents, importBackup, press, handlersChange, fail, winHandlers, el, pointer, rowOf, runTimer, waiting, change, html: () => el('view').innerHTML + el('toast').innerHTML, dlg: () => el('dlg').innerHTML };
 }
 
 let n = 0;
@@ -445,12 +448,116 @@ await test('appui long : faire défiler la liste ne déclenche rien', async () =
   await app.press('open', undefined, 'a');
   assert.ok(app.html().includes('Tâche') && !app.html().includes('data-act="row-del"'), 'la tâche s’ouvre normalement');
 });
+// ---------- Liste : « En attente », note, boutons de report, balayage ----------
+const stored = app => JSON.parse(app.store.get('monmemo')).tasks;
+const lateTask = (extra = {}) => JSON.stringify({ version: 1, tasks: [
+  { id: 'a', title: 'Tâche a', done: false, rem: [{ id: 'ra', at: Date.now() - 3 * 36e5 }], rec: null, ...extra },
+  { id: 'b', title: 'Tâche b', done: false, rem: [{ id: 'rb', at: Date.now() + 864e5 }], rec: null }] });
+await test('liste : la section des tâches en retard s’appelle « En attente »', async () => {
+  const app = await startApp({ stored: lateTask() });
+  assert.ok(app.html().includes('En attente') && !app.html().includes('Non honorées'));
+  const vide = await startApp({ stored: twoTasks() });
+  assert.ok(vide.html().includes('Rien en attente.'));
+});
+await test('liste : la première ligne de la note s’affiche au lieu du mot « Note »', async () => {
+  const app = await startApp({ stored: lateTask({ note: 'Apporter le <dossier>\nseconde ligne' }) });
+  assert.ok(app.html().includes('<span class="nt">Apporter le &lt;dossier&gt;</span>'));
+  assert.ok(!app.html().includes('seconde ligne') && !app.html().includes('<span>Note</span>'));
+});
+await test('liste : boutons de report seulement sous les tâches en attente', async () => {
+  const app = await startApp({ stored: lateTask() });
+  assert.ok(app.html().includes('data-act="row-post" data-v="h" data-id="a"'));
+  assert.ok(!app.html().includes('data-id="b">+1h') && !app.html().includes('data-act="row-post" data-v="h" data-id="b"'));
+});
+await test('liste : « +1h » sur une tâche en attente la reporte, avec « Annuler » et une ligne au journal', async () => {
+  const app = await startApp({ stored: lateTask() });
+  const avant = stored(app);
+  await app.press('row-post', 'h', 'a');
+  const at = stored(app).find(t => t.id === 'a').rem[0].at;
+  assert.ok(at > Date.now() + 55 * 60000 && at < Date.now() + 65 * 60000, 'dans une heure');
+  assert.ok(app.html().includes('Reporté à') && app.html().includes('data-act="undo"'));
+  const [e] = app.journalEntries();
+  assert.deepEqual([e.a, e.src, e.late], ['plus1h', 'liste', 180]);
+  await app.press('undo');
+  assert.deepEqual(stored(app), avant);
+});
+await test('liste : « Demain » reporte au lendemain, à l’heure du rappel manqué', async () => {
+  const app = await startApp({ stored: lateTask() });
+  const manque = stored(app).find(t => t.id === 'a').rem[0].at;
+  await app.press('row-post', 'd', 'a');
+  const at = stored(app).find(t => t.id === 'a').rem[0].at, d = new Date(at), m = new Date(manque);
+  assert.deepEqual([d.getHours(), d.getMinutes()], [m.getHours(), m.getMinutes()]);
+  assert.equal(new Date(Date.now() + 864e5).toDateString(), d.toDateString(), 'demain');
+  assert.deepEqual(app.journalEntries().map(e => e.a + '/' + e.src), ['demain/liste']);
+});
+await test('liste : « Autre… » ouvre la fenêtre « Reporter », notée « liste » dans le journal', async () => {
+  const app = await startApp({ stored: lateTask() });
+  await app.press('row-post-c', undefined, 'a');
+  assert.ok(app.dlg().includes('data-act="post-c"'));
+  await app.press('post', 'h');
+  assert.deepEqual(app.journalEntries().map(e => e.a + '/' + e.src), ['plus1h/liste']);
+  assert.equal(stored(app).find(t => t.id === 'a').rem[0].at > Date.now(), true);
+});
+await test('balayage vers la droite au-delà de 40 % : la tâche est faite, « Annuler » la remet', async () => {
+  const app = await startApp({ stored: twoTasks() });
+  app.pointer('pointerdown', 'a', 10, 100);
+  app.pointer('pointermove', 'a', 100, 104);
+  assert.equal(app.rowOf('a').firstElementChild.style.transform, 'translateX(90px)', 'la ligne suit le doigt');
+  assert.equal(app.waiting(500).length, 0, 'pas d’appui long pendant un balayage');
+  app.pointer('pointermove', 'a', 200, 104);
+  app.pointer('pointerup', 'a', 200, 104);
+  await app.press('open', undefined, 'a'); // le « clic » qui suit le relâchement n'ouvre pas la tâche
+  assert.equal(stored(app).find(t => t.id === 'a').done, true);
+  assert.ok(app.html().includes('Fait : Tâche a') && app.html().includes('data-act="undo"'));
+  assert.ok(!app.html().includes('id="fTitle"'), 'la tâche ne s’est pas ouverte');
+  assert.deepEqual(app.journalEntries().map(e => e.a + '/' + e.src), ['fait/balayage']);
+  await app.press('undo');
+  assert.equal(stored(app).find(t => t.id === 'a').done, false);
+});
+await test('balayage trop court : la ligne revient à sa place, rien n’est fait', async () => {
+  const app = await startApp({ stored: twoTasks() });
+  app.pointer('pointerdown', 'a', 10, 100);
+  app.pointer('pointermove', 'a', 150, 100); // 140 px < 40 % de 400
+  app.pointer('pointerup', 'a', 150, 100);
+  assert.equal(app.rowOf('a').firstElementChild.style.transform, '');
+  assert.equal(app.store.has('monmemo-journal'), false);
+  assert.ok(!app.store.has('monmemo') || stored(app).every(t => !t.done));
+});
+await test('balayage : faire défiler la liste ou glisser vers la gauche ne fait rien', async () => {
+  const app = await startApp({ stored: twoTasks() });
+  app.pointer('pointerdown', 'a', 100, 100);
+  app.pointer('pointermove', 'a', 110, 160); // défilement vertical
+  app.pointer('pointermove', 'a', 350, 160); // puis vers la droite : trop tard, c'est un défilement
+  app.pointer('pointerup', 'a', 350, 160);
+  assert.equal(app.rowOf('a').firstElementChild.style.transform, undefined, 'la ligne n’a pas bougé');
+  app.pointer('pointerdown', 'a', 300, 100);
+  app.pointer('pointermove', 'a', 50, 100); // vers la gauche
+  app.pointer('pointerup', 'a', 50, 100);
+  assert.equal(app.store.has('monmemo-journal'), false, 'aucune action');
+});
+await test('balayage interrompu par le téléphone (pointercancel) : la ligne revient, rien n’est fait', async () => {
+  const app = await startApp({ stored: twoTasks() });
+  app.pointer('pointerdown', 'a', 10, 100);
+  app.pointer('pointermove', 'a', 300, 100);
+  app.pointer('pointercancel', 'a');
+  assert.equal(app.rowOf('a').firstElementChild.style.transform, '');
+  assert.equal(app.store.has('monmemo-journal'), false);
+});
+await test('balayage : sans effet quand « Supprimer » est affiché par un appui long', async () => {
+  const app = await startApp({ stored: twoTasks() });
+  app.pointer('pointerdown', 'a');
+  app.runTimer(500);
+  app.pointer('pointerup', 'a');
+  app.pointer('pointerdown', 'b', 10, 100);
+  app.pointer('pointermove', 'b', 300, 100);
+  app.pointer('pointerup', 'b', 300, 100);
+  assert.equal(app.store.has('monmemo-journal'), false);
+});
 // ---------- Tâche répétée : cette occurrence ou toute la série ----------
 // Une tâche répétée tous les jours à 23h59 (l'occurrence en cours est donc aujourd'hui ou demain).
 const recTask = () => JSON.stringify({ version: 1, tasks: [
   { id: 'r', title: 'Tâche répétée', done: false, rem: [], rec: { type: 'daily', time: '23:59' }, base: null, next: null },
   { id: 'b', title: 'Tâche b', done: false, rem: [{ id: 'rb', at: Date.now() + 864e5 }], rec: null }] });
-const stored = app => JSON.parse(app.store.get('monmemo')).tasks;
 await test('répétée, appui long : « Supprimer » demande cette occurrence ou toute la série', async () => {
   const app = await startApp({ stored: recTask() });
   await app.press('row-del', undefined, 'r');

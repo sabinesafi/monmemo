@@ -277,7 +277,11 @@ function homeHtml() {
   const row = (t, k) => {
     const time = k === 'over' ? MM.overAt(t, t0) : k === 'up' ? MM.nextAt(t, t0) : null;
     const armed = st.armed === t.id;
-    return `<li class="row ${k}${armed ? ' armed' : ''}" data-lp="${t.id}"><button class="ck" data-act="check" data-id="${t.id}" aria-label="Marquer comme faite : ${esc(t.title)}"><span></span></button><button class="rb" data-act="open" data-id="${t.id}"><span class="tt">${esc(t.title)}</span><span class="mt">${time ? `<span class="tm">${k === 'up' ? hm(time) : when(time)}</span>` : ''}${t.rec ? `<span>↻ ${esc(MM.recLabel(t.rec))}</span>` : ''}${!t.rec && t.rem.length > 1 ? `<span>${t.rem.length} rappels</span>` : ''}${t.note ? '<span>Note</span>' : ''}</span></button>${armed ? `<button class="btn rowdel" data-act="row-del" data-id="${t.id}">Supprimer</button>` : ''}</li>`;
+    const note = MM.noteLine(t.note);
+    // Tâche en attente : boutons pour la reporter sans l'ouvrir (« Demain » : même heure que le rappel manqué).
+    const post = k === 'over' ? `<div class="rp"><button class="btn mini" data-act="row-post" data-v="h" data-id="${t.id}">+1h</button><button class="btn mini" data-act="row-post" data-v="d" data-id="${t.id}">Demain</button><button class="btn mini" data-act="row-post-c" data-id="${t.id}">Autre…</button></div>` : '';
+    // La ligne (div.row) est posée sur un fond « ✓ Fait » (li.sw), découvert quand on la balaie vers la droite.
+    return `<li class="sw" data-lp="${t.id}"><div class="row ${k}${armed ? ' armed' : ''}"><button class="ck" data-act="check" data-id="${t.id}" aria-label="Marquer comme faite : ${esc(t.title)}"><span></span></button><button class="rb" data-act="open" data-id="${t.id}"><span class="tt">${esc(t.title)}</span><span class="mt">${time ? `<span class="tm">${k === 'up' ? hm(time) : when(time)}</span>` : ''}${t.rec ? `<span>↻ ${esc(MM.recLabel(t.rec))}</span>` : ''}${!t.rec && t.rem.length > 1 ? `<span>${t.rem.length} rappels</span>` : ''}</span>${note ? `<span class="nt">${esc(note)}</span>` : ''}</button>${armed ? `<button class="btn rowdel" data-act="row-del" data-id="${t.id}">Supprimer</button>` : ''}${post}</div></li>`;
   };
   let days = '', last = '';
   for (const t of up) { const l = dayLabel(MM.nextAt(t, t0)); if (l !== last) { days += `${last ? '</ul>' : ''}<p class="day">${l}</p><ul>`; last = l; } days += row(t, 'up'); }
@@ -288,7 +292,7 @@ function homeHtml() {
     + (st.loadFailed && !st.loadNewer ? `<div class="banner"><span><b>Tes tâches n'ont pas pu être lues.</b> Rien n'a été effacé et tes rappels restent programmés. Ferme complètement l'appli et rouvre-la. Si ce message revient, importe ta dernière sauvegarde (menu ⋮).</span></div>` : '')
     + (st.notifOff ? `<div class="banner"><span><b>Notifications désactivées.</b> Tu ne recevras pas tes rappels. Active-les dans Paramètres › Applications › MonMémo › Notifications.</span><button class="btn" data-act="perm-notif">Autoriser</button></div>` : '')
     + (st.exactOff ? `<div class="banner"><span><b>Alarmes exactes désactivées.</b> Tes rappels risquent d'arriver en retard.</span><button class="btn" data-act="perm-exact">Ouvrir le réglage</button></div>` : '');
-  const body = open.length ? `<h2 class="sh late">Non honorées <span class="n">${over.length}</span></h2>${over.length ? `<ul>${over.map(t => row(t, 'over')).join('')}</ul>` : '<p class="empty">Rien en retard.</p>'}
+  const body = open.length ? `<h2 class="sh late">En attente <span class="n">${over.length}</span></h2>${over.length ? `<ul>${over.map(t => row(t, 'over')).join('')}</ul>` : '<p class="empty">Rien en attente.</p>'}
   <h2 class="sh">Sans rappel <span class="n">${none.length}</span></h2>${none.length ? `<ul>${none.map(t => row(t, 'none')).join('')}</ul>` : '<p class="empty">Aucune tâche sans rappel.</p>'}
   <h2 class="sh">À venir <span class="n">${up.length}</span></h2>${days || '<p class="empty">Aucun rappel à venir.</p>'}`
     : `<div class="hello"><b>Rien à faire pour l'instant</b>Ajoute ta première tâche avec le bouton +.</div>`;
@@ -495,7 +499,7 @@ function autoItemHtml(i) {
 
 // ---------- Événements ----------
 document.addEventListener('click', e => {
-  if (longPressed) { longPressed = false; return; } // le relâchement qui suit un appui long n'ouvre pas la tâche
+  if (swallowClick) { swallowClick = false; return; } // le relâchement qui suit un appui long ou un balayage n'ouvre pas la tâche
   const b = e.target.closest('[data-act]');
   if (st.armed && !b) { st.armed = null; render(); }
   if (st.menu && !(b && b.closest('.menu')) && !(b && b.dataset.act === 'menu')) { st.menu = false; paint(); }
@@ -526,14 +530,16 @@ document.addEventListener('click', e => {
     }
     case 'del-rem': harvest(); draft.rems = draft.rems.filter(x => x.id !== id); if (draft.open === id) draft.open = null; return render();
     case 'f-done': { const x = byId(draft.id); st.view = 'home'; return x && doDone(x, 'ecran-tache'); }
-    case 'f-post': st.dlg = { k: 'post', id: draft.id }; return paint();
+    case 'f-post': st.dlg = { k: 'post', id: draft.id, src: 'ecran-tache' }; return paint();
+    case 'row-post': return t && doPostpone(t, b.dataset.v, null, MM.overAt(t, now()), 'liste');
+    case 'row-post-c': if (t) { st.dlg = { k: 'post', id: t.id, src: 'liste' }; paint(); } return;
     case 'f-del': { const x = byId(draft.id); return x && askDelete(x, 'ecran-tache'); }
-    case 'post': { const x = byId(st.dlg.id); st.dlg = null; st.view = 'home'; return x && doPostpone(x, b.dataset.v, null, null, 'ecran-tache'); }
+    case 'post': { const g = st.dlg, x = byId(g.id); st.dlg = null; st.view = 'home'; return x && doPostpone(x, b.dataset.v, null, null, g.src); }
     case 'post-c': {
       const dd = document.getElementById('pD').value, hh = document.getElementById('pT').value || MM.DEFAULT_TIME;
       if (!dd) return;
-      const x = byId(st.dlg.id); st.dlg = null; st.view = 'home';
-      return x && doPostpone(x, 'c', new Date(dd + 'T' + hh).getTime(), null, 'ecran-tache');
+      const g = st.dlg, x = byId(g.id); st.dlg = null; st.view = 'home';
+      return x && doPostpone(x, 'c', new Date(dd + 'T' + hh).getTime(), null, g.src);
     }
     case 'del-ok': { const x = st.dlg.id; st.dlg = null; st.view = 'home'; return doDelete(x, 'ecran-tache'); }
     case 'row-del': return t && askDelete(t, 'appui-long');
@@ -569,21 +575,49 @@ document.addEventListener('change', e => {
   if (e.target.id === 'impFile' && e.target.files && e.target.files[0]) return readImport(e.target.files[0]);
   if (st.view === 'edit' && (e.target.matches('#rType,#rWd,#rN,#rDay,#rNth,#rTime') || /^r[dt]-/.test(e.target.id))) { harvest(); render(); }
 });
-// Appui long sur une tâche de la liste : fait apparaître « Supprimer » dans la ligne.
-const LONG_PRESS = 500, MOVE_TOLERANCE = 10; // ms ; pixels (au-delà, c'est un défilement)
-let pressTimer = null, pressStart = null, longPressed = false;
+// Gestes sur une tâche de la liste :
+// - appui long : fait apparaître « Supprimer » dans la ligne ;
+// - balayage vers la droite : la ligne suit le doigt et découvre « ✓ Fait » ; relâchée assez loin
+//   (MM.swipeDone), la tâche est faite. Un geste surtout vertical reste un défilement (MM.swipeKind).
+// Les boutons de la ligne (case ronde, « Supprimer », boutons de report) ne lancent aucun geste.
+const LONG_PRESS = 500, MOVE_TOLERANCE = 10; // ms ; pixels (au-delà, c'est un défilement ou un balayage)
+let pressTimer = null, pressStart = null, swallowClick = false, swipe = null;
 const cancelPress = () => { clearTimeout(pressTimer); pressTimer = null; };
+// Remet la ligne balayée à sa place (glissement animé par la transition CSS).
+const dropSwipe = () => { if (swipe && swipe.on) { swipe.el.style.transition = ''; swipe.el.style.transform = ''; } swipe = null; };
 document.addEventListener('pointerdown', e => {
-  longPressed = false;
-  const row = st.view === 'home' && e.target.closest('[data-lp]');
-  if (!row || e.target.closest('[data-act="check"],[data-act="row-del"]')) return;
+  swallowClick = false;
+  dropSwipe();
+  const li = st.view === 'home' && !st.dlg && e.target.closest('[data-lp]');
+  if (!li || e.target.closest('[data-act]:not([data-act="open"])')) return;
   pressStart = { x: e.clientX, y: e.clientY };
   cancelPress();
-  pressTimer = setTimeout(() => { pressTimer = null; longPressed = true; st.armed = row.dataset.lp; render(); }, LONG_PRESS);
+  pressTimer = setTimeout(() => { pressTimer = null; swallowClick = true; dropSwipe(); st.armed = li.dataset.lp; render(); }, LONG_PRESS);
+  if (!st.armed) swipe = { id: li.dataset.lp, li, el: li.firstElementChild, x: e.clientX, y: e.clientY, dx: 0, on: false };
 });
-document.addEventListener('pointermove', e => { if (pressTimer && Math.hypot(e.clientX - pressStart.x, e.clientY - pressStart.y) > MOVE_TOLERANCE) cancelPress(); });
-document.addEventListener('pointerup', cancelPress);
-document.addEventListener('pointercancel', () => { cancelPress(); longPressed = false; });
+document.addEventListener('pointermove', e => {
+  if (pressTimer && Math.hypot(e.clientX - pressStart.x, e.clientY - pressStart.y) > MOVE_TOLERANCE) cancelPress();
+  if (!swipe) return;
+  const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y;
+  if (!swipe.on) {
+    const k = MM.swipeKind(dx, dy);
+    if (k === 'other') { swipe = null; return; }
+    if (k !== 'swipe') return;
+    swipe.on = true; cancelPress();
+  }
+  swipe.dx = Math.max(0, dx);
+  swipe.el.style.transition = 'none';
+  swipe.el.style.transform = `translateX(${swipe.dx}px)`;
+});
+document.addEventListener('pointerup', () => {
+  cancelPress();
+  if (!swipe || !swipe.on) { swipe = null; return; }
+  swallowClick = true; // le relâchement d'un balayage n'ouvre pas la tâche
+  const t = byId(swipe.id), done = MM.swipeDone(swipe.dx, swipe.li.offsetWidth);
+  dropSwipe();
+  if (done && t && !t.done) doDone(t, 'balayage');
+});
+document.addEventListener('pointercancel', () => { cancelPress(); dropSwipe(); swallowClick = false; });
 document.addEventListener('contextmenu', e => { if (e.target.closest('[data-lp]')) e.preventDefault(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && (st.dlg || st.menu)) { st.dlg = null; st.menu = false; paint(); } });
 setInterval(() => { if (st.view === 'home' && !st.dlg && !st.isBg) render(); }, 60000);
