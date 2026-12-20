@@ -64,15 +64,20 @@ async function loadJournal() {
   if (r.state === 'bad') await keepCopy(KEY_JOURNAL_BAD, raw);
 }
 // Enregistre une ligne préparée par MM.journalEntry (avant la modification de la tâche).
-async function logAction(e) {
-  if (journalBlocked) return;
+function logAction(e) {
+  if (journalBlocked) return journalChain;
   journal = MM.journalAdd(journal, e, now());
-  await saveJournal();
+  return saveJournal();
 }
-async function saveJournal() {
+// Les écritures du journal passent l'une après l'autre (comme backupChain) : une écriture
+// plus ancienne ne peut pas arriver après une plus récente et l'écraser.
+let journalChain = Promise.resolve();
+function saveJournal() {
   const raw = MM.journalStored(journal);
-  try { if (Pref) await Pref.set({ key: KEY_JOURNAL, value: raw }); else localStorage.setItem(KEY_JOURNAL, raw); }
-  catch (err) { console.error('Journal non enregistré', err); }
+  journalChain = journalChain.then(async () => {
+    if (Pref) await Pref.set({ key: KEY_JOURNAL, value: raw }); else localStorage.setItem(KEY_JOURNAL, raw);
+  }).catch(err => console.error('Journal non enregistré', err));
+  return journalChain;
 }
 const entry = (a, t, src, which) => MM.journalEntry(a, t, src, now(), which);
 
@@ -190,7 +195,7 @@ async function setupNative() {
   await createChannel();
   LN.addListener('localNotificationActionPerformed', a => {
     const ex = (a.notification && a.notification.extra) || {};
-    if (ex.k === 'recap') { st.view = 'home'; st.dlg = null; render(); return; }
+    if (ex.k === 'recap') { logAction({ at: now(), a: 'ouvrir-recap', src: 'notification', n: ex.n }); st.view = 'home'; st.dlg = null; render(); return; }
     const t = byId(ex.taskId);
     if (!t) { render(); return; }
     if (a.actionId === 'tap') { logAction(entry('ouvrir', t, 'notification', ex.at)); openTask(t); return; }
@@ -354,6 +359,7 @@ function save() {
   const isNew = !d.id;
   const t = isNew ? { id: uid(), list: 'ma-liste', title: '', note: '', done: false, created: now(), rem: [], rec: null, base: null, next: null } : byId(d.id);
   if (!t) { st.view = 'home'; render(); return; }
+  const before = MM.editPrint(t);
   t.title = d.title.trim(); t.note = d.note.trim();
   if (d.mode === 'rec') {
     const nr = { ...d.rec };
@@ -367,7 +373,8 @@ function save() {
   }
   if (isNew) data.tasks.push(t);
   MM.norm(t, now()); // calcule le prochain rappel d'une tâche répétée, noté dans le journal
-  logAction(entry(isNew ? 'creer' : 'modifier', t, 'ecran-tache')); // avant commit : la copie automatique contient la ligne
+  // Avant commit : la copie automatique contient la ligne. « Enregistrer » sans rien changer n'écrit rien.
+  if (isNew || MM.editPrint(t) !== before) logAction(entry(isNew ? 'creer' : 'modifier', t, 'ecran-tache'));
   st.view = 'home';
   toast(isNew ? 'Tâche créée.' : 'Tâche enregistrée.');
   commit();
@@ -515,7 +522,9 @@ document.addEventListener('click', e => {
     case 'import': st.menu = false; st.dlg = null; paint(); { const f = document.getElementById('impFile'); f.value = ''; f.click(); } return;
     case 'import-ok':
       if (pendingImport) {
-        st.loadFailed = st.loadNewer = false; snap(); data.tasks = pendingImport.tasks; data.lists = pendingImport.lists || data.lists;
+        const e = { at: now(), a: 'importer', src: 'menu', n: pendingImport.tasks.length };
+        logAction(e);
+        st.loadFailed = st.loadNewer = false; snap(e); data.tasks = pendingImport.tasks; data.lists = pendingImport.lists || data.lists;
         if (!journalBlocked) { journal = MM.journalMerge(journal, MM.backupJournal(pendingImport), now()); saveJournal(); }
         pendingImport = null;
       }
@@ -524,7 +533,7 @@ document.addEventListener('click', e => {
     case 'perm-exact': return LN && LN.changeExactNotificationSetting().then(() => checkPerms(false)).catch(e => toast("Impossible d'ouvrir le réglage : " + (e && e.message)));
     case 'retry-sync': return retrySync();
     case 'undo':
-      if (undoOf) logAction({ at: now(), a: 'annuler', src: 'message', id: undoOf.id, title: undoOf.title, kind: undoOf.kind, undid: undoOf.a });
+      if (undoOf) logAction({ at: now(), a: 'annuler', src: 'message', id: undoOf.id, title: undoOf.title, kind: undoOf.kind, undid: undoOf.a }); // id, title, kind absents pour un import
       if (undoSnap) { data.tasks = JSON.parse(undoSnap); undoSnap = null; } undoOf = null; st.toast = null; return commit();
   }
 });

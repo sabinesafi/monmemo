@@ -336,7 +336,7 @@ test('journal : réunion avec celui d’une sauvegarde, sans doublon, dans l’o
   const other = [e('2026-01-01T09:00', 'fait', 'w'), e('2026-12-01T09:00', 'demain', 'v'), e('2026-12-10T09:00', 'fait', 'x')];
   assert.deepEqual([...MM.journalMerge(mine, other, now).map(x => x.a + x.id)], ['demainv', 'faitx', 'plus1hy']);
 });
-test('sauvegarde : le journal y est copié et se relit ; ligne mal formée ignorée ; format 1 sans journal', () => {
+test('sauvegarde : le journal y est copié et se relit ; ligne mal formée ignorée ; sauvegarde sans journal', () => {
   const d = { lists: [], tasks: [{ id: 'a', title: 'Pain', rem: [] }] };
   const j = [{ at: T('2026-12-20T09:00'), a: 'fait', id: 'a', title: 'Pain' }];
   const r = MM.parseBackup(JSON.stringify(MM.backupObject(d, T('2026-12-20T12:00'), j)));
@@ -345,8 +345,38 @@ test('sauvegarde : le journal y est copié et se relit ; ligne mal formée ignor
   assert.equal(MM.backupJournal({ journal: 'non' }).length, 0);
   const v1 = MM.parseBackup(JSON.stringify({ app: 'MonMémo', version: 1, tasks: d.tasks }));
   assert.equal(v1.state, 'ok');
-  assert.deepEqual(JSON.parse(JSON.stringify(v1.data.tasks)), d.tasks, 'format 1 → 2 : tâches inchangées');
+  assert.deepEqual(JSON.parse(JSON.stringify(v1.data.tasks)), d.tasks);
   assert.equal(MM.backupJournal(v1.data).length, 0);
+});
+test('sauvegarde avec journal : reste au format 1, lisible par une logique qui ignore ce champ', () => {
+  const d = { lists: [], tasks: [{ id: 'a', title: 'Pain', rem: [] }] };
+  const o = MM.backupObject(d, T('2026-12-20T12:00'), [{ at: T('2026-12-20T09:00'), a: 'fait', id: 'a' }]);
+  assert.equal(o.version, 1);
+  const r = MM.migrate(JSON.parse(JSON.stringify(o)), {}, 1); // comme une version sans journal : aucune migration
+  assert.equal(r.state, 'ok');
+  assert.deepEqual(JSON.parse(JSON.stringify(r.data.tasks)), d.tasks);
+});
+test('journal : au plus 3 000 lignes, les plus anciennes s’effacent (ajout et réunion)', () => {
+  const now = T('2026-12-20T10:00');
+  const many = Array.from({ length: MM.JOURNAL_MAX }, (_, i) => ({ at: now - (MM.JOURNAL_MAX - i) * 1000, a: 'fait', id: 'x' + i }));
+  assert.equal(MM.JOURNAL_MAX, 3000);
+  const added = MM.journalAdd(many, { at: now, a: 'fait', id: 'neuf' }, now);
+  assert.equal(added.length, 3000);
+  assert.deepEqual([added[0].id, added[2999].id], ['x1', 'neuf']);
+  const merged = MM.journalMerge(many, [{ at: now, a: 'fait', id: 'neuf' }], now);
+  assert.deepEqual([merged.length, merged[0].id, merged[2999].id], [3000, 'x1', 'neuf']);
+});
+test('journal : l’empreinte d’une tâche change avec le titre, la note ou les rappels, pas sans', () => {
+  const t = { title: 'Pain', note: '', rem: [{ id: 'r', at: 1 }], rec: null, base: 5, next: 5 };
+  const p = MM.editPrint(t);
+  assert.equal(MM.editPrint({ ...t, base: 9, next: 9 }), p);
+  for (const ch of [{ title: 'Lait' }, { note: 'x' }, { rem: [{ id: 'r', at: 2 }] }, { rec: { type: 'daily' } }]) assert.notEqual(MM.editPrint({ ...t, ...ch }), p);
+});
+test('récap du matin : la notification porte le nombre de tâches listées', () => {
+  const now = T('2026-12-20T07:00');
+  const tasks = ['a', 'b'].map(id => ({ id, title: 'T' + id, done: false, rem: [{ id: 'r', at: T('2026-12-19T10:00') }], rec: null }));
+  const recap = MM.desiredNotifications(tasks, now).find(w => w.kind === 'recap');
+  assert.equal(MM.toNative(recap, 'c').extra.n, 2);
 });
 test('journal : le fichier exporté donne les dates en clair', () => {
   const x = MM.journalExport([{ at: T('2026-12-20T09:05'), a: 'plus1h', to: T('2026-12-20T10:05') }], T('2026-12-20T12:00'));

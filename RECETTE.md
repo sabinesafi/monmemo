@@ -238,10 +238,17 @@ Le journal n'affiche rien dans l'appli : on le vérifie en l'exportant.
 - [ ] 18.1 Menu ⋮ : « Exporter le journal » apparaît sous « Exporter mes données ».
 - [ ] 18.2 Créer une tâche « Test journal » avec un rappel dans 2 minutes, attendre la notification,
       appuyer sur « +1h ». Puis dans l'appli, cocher « Test journal » et appuyer sur « Annuler ».
-- [ ] 18.3 Menu ⋮ › « Exporter le journal » : la fenêtre de partage s'ouvre avec le fichier
+- [ ] 18.3 Ouvrir « Test journal » et appuyer sur « Enregistrer » sans rien changer.
+      Puis l'ouvrir à nouveau, changer le titre en « Test journal 2 » › Enregistrer.
+- [ ] 18.4 Menu ⋮ › « Exporter le journal » : la fenêtre de partage s'ouvre avec le fichier
       `MonMemo-journal-AAAA-MM-JJ.json`. S'envoyer le fichier.
-- [ ] 18.4 Le fichier contient, dans l'ordre : « creer », « plus1h » (avec « notification »),
-      « fait » (avec « liste ») et « annuler », chacun avec le titre « Test journal » et l'heure.
-- [ ] 18.5 « Exporter mes données » fonctionne toujours comme avant (point 1).
-- [ ] 18.6 Menu ⋮ › « Restaurer une copie automatique » › la copie d'aujourd'hui › « Remplacer mes données ».
-      Puis « Exporter le journal » : les lignes de 18.4 sont toujours là, chacune une seule fois.
+- [ ] 18.5 Le fichier contient, dans l'ordre : « creer », « plus1h » (avec « notification »),
+      « fait » (avec « liste »), « annuler », puis **un seul** « modifier » (titre « Test journal 2 »),
+      chacun avec l'heure.
+- [ ] 18.6 « Exporter mes données » fonctionne toujours comme avant (point 1).
+- [ ] 18.7 Menu ⋮ › « Restaurer une copie automatique » › la copie d'aujourd'hui › « Remplacer mes données »,
+      puis « Annuler » dans le message en bas. Exporter le journal à nouveau : les lignes de 18.5
+      sont toujours là, chacune une seule fois, suivies de « importer » et « annuler ».
+- [ ] 18.8 Le lendemain matin, s'il y a un récap de 9h : appuyer dessus. Dans le journal exporté
+      ensuite, une ligne « ouvrir-recap » donne le nombre de tâches du récap.
+      (Un récap programmé avant l'installation peut ne pas avoir ce nombre : vérifier un jour plus tard.)

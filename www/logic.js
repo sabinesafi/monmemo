@@ -130,7 +130,7 @@
       if (!list.length) continue;
       const titles = list.map(t => t.title), k = list.length;
       out.push({
-        kind: 'recap', at: T,
+        kind: 'recap', at: T, n: k,
         title: `Récap du matin : ${k} tâche${k > 1 ? 's' : ''} non honorée${k > 1 ? 's' : ''}`,
         body: titles.slice(0, 5).join(' · ') + (k > 5 ? ` · +${k - 5} autres` : ''),
         inboxList: titles.slice(0, 5),
@@ -174,7 +174,7 @@
       largeBody: w.kind === 't' && w.body ? w.body : undefined,
       inboxList: w.inboxList, summaryText: w.summaryText,
       channelId, actionTypeId: w.kind === 't' ? 'rappel' : undefined,
-      extra: { k: w.kind, taskId: w.taskId, at: w.at },
+      extra: { k: w.kind, taskId: w.taskId, at: w.at, n: w.n },
       schedule: { at: new Date(w.at), allowWhileIdle: true },
     };
   }
@@ -184,11 +184,11 @@
   // Pour changer le format : passer FORMAT_VERSION à N+1, ajouter MIGRATIONS[N] qui transforme
   // des données au format N en données au format N+1, et ajouter dans scripts/fixtures/
   // un exemple de sauvegarde au format N+1 (les anciens exemples ne sont jamais supprimés).
-  const FORMAT_VERSION = 2;
+  // Un champ facultatif, qu'une ancienne version ignore sans risque (comme `journal` dans les
+  // sauvegardes), ne change pas le format.
+  const FORMAT_VERSION = 1;
   const MIGRATIONS = {
-    // Format 2 : une sauvegarde peut contenir le journal des actions (champ `journal`).
-    // Les tâches ne changent pas ; une sauvegarde du format 1 n'a simplement pas de journal.
-    1: o => o,
+    // 1: o => { … ; return o; },   // format 1 → format 2
   };
 
   // Met des données lues (objet JSON) au format actuel, sans modifier l'objet reçu.
@@ -270,18 +270,26 @@
 
   // ---------- Journal des actions ----------
   // Une ligne par action (Fait, +1h, création…), gardée dans le téléphone pour analyser l'usage
-  // de l'appli. Rangé à part des tâches : le format des sauvegardes ne change pas.
+  // de l'appli. Rangé à part des tâches (clé à part dans le téléphone) ; copié dans les
+  // sauvegardes sous le champ facultatif `journal`, ignoré par les versions qui ne le connaissent pas.
   // Le journal a son propre numéro de format (JOURNAL_VERSION) ; un journal plus récent
   // que l'appli n'est jamais réécrit.
   const JOURNAL_VERSION = 1;
-  const JOURNAL_DAYS = 183; // environ 6 mois ; les lignes plus anciennes sont effacées
+  const JOURNAL_DAYS = 183;  // environ 6 mois : les lignes plus anciennes sont effacées
+  const JOURNAL_MAX = 3000;  // et au plus 3 000 lignes : les plus anciennes sont effacées
+  // Garde les lignes récentes (JOURNAL_DAYS), dans l'ordre, au plus JOURNAL_MAX.
+  const journalTrim = (entries, now) => entries.filter(x => x.at > now - JOURNAL_DAYS * D).slice(-JOURNAL_MAX);
   // Type de rappel d'une tâche : 'repete', 'unique' (une ou plusieurs dates) ou 'aucun'.
   const taskKind = t => t.rec ? 'repete' : t.rem && t.rem.length ? 'unique' : 'aucun';
   const minutes = ms => Math.round(ms / 60000);
   // Une ligne du journal, à calculer AVANT de modifier la tâche.
   // a : action ('fait', 'plus1h', 'demain', 'reporter', 'supprimer', 'creer', 'modifier',
   // 'rouvrir', 'ouvrir', 'annuler'). src : d'où vient l'action ('notification', 'liste',
-  // 'ecran-tache', 'appui-long', 'faites'). which : heure du rappel visé (action depuis une notification).
+  // 'ecran-tache', 'appui-long', 'faites', 'message' = bouton « Annuler » du message en bas
+  // de l'écran). which : heure du rappel visé (action depuis une notification).
+  // Lignes écrites ailleurs que par cette fonction (pas de tâche) : 'ouvrir-recap' (appui sur le
+  // récap du matin, n = nombre de tâches listées), 'importer' (n = nombre de tâches) et
+  // 'annuler' d'un import (undid: 'importer').
   // late : minutes écoulées depuis le rappel en retard visé (absent si la tâche n'est pas en retard).
   function journalEntry(a, t, src, now, which) {
     const e = { at: now, a, src, id: t.id, title: t.title, kind: taskKind(t) };
@@ -295,9 +303,12 @@
     }
     return e;
   }
+  // Ce qu'une modification peut changer à une tâche (titre, note, rappels) : la ligne
+  // « modifier » n'est écrite que si cette empreinte a changé.
+  const editPrint = t => JSON.stringify([t.title, t.note || '', (t.rem || []).map(r => r.at), t.rec || null]);
   // Ajoute une ligne et efface celles de plus de JOURNAL_DAYS jours.
   function journalAdd(entries, e, now) {
-    return [...entries.filter(x => x.at > now - JOURNAL_DAYS * D), e];
+    return journalTrim([...entries, e], now);
   }
   // Lit le journal enregistré dans le téléphone.
   // 'empty' (rien encore), 'ok', 'bad' (illisible), 'newer' (écrit par une version plus récente).
@@ -320,7 +331,7 @@
     const key = e => e.at + '|' + e.a + '|' + e.id;
     const seen = new Set(mine.map(key));
     const all = [...mine, ...other.filter(e => !seen.has(key(e)) && seen.add(key(e)))];
-    return all.filter(e => e.at > now - JOURNAL_DAYS * D).sort((x, y) => x.at - y.at);
+    return journalTrim(all.sort((x, y) => x.at - y.at), now);
   }
   const journalStored = entries => JSON.stringify({ version: JOURNAL_VERSION, entries });
   // Contenu du fichier « Exporter le journal ». Chaque ligne reçoit aussi sa date lisible.
@@ -356,5 +367,5 @@
     return fmt(new Date(y, mo - 1, d, 12), { weekday: 'long', day: 'numeric', month: 'long' }) + ' à ' + timeLabel(time);
   }
 
-  root.MM = { FORMAT_VERSION, MIGRATIONS, migrate, H, D, WD, DEFAULT_TIME, pad, mid, iso, hm, at, matches, occAfter, anchorFor, recLabel, norm, status, overAt, nextAt, overdueAt, markDone, postpone, nid, desiredNotifications, syncPlan, deliveredToRemove, toNative, parseBackup, isValidData, readStored, backupObject, AUTO_DIR, AUTO_KEEP, autoBackupName, autoBackupList, autoBackupsToDelete, autoBackupDay, QUICK_TIMES, timeLabel, dayChoices, defaultRem, remSummary, JOURNAL_VERSION, JOURNAL_DAYS, taskKind, journalEntry, journalAdd, journalRead, journalStored, journalExport, backupJournal, journalMerge };
+  root.MM = { FORMAT_VERSION, MIGRATIONS, migrate, H, D, WD, DEFAULT_TIME, pad, mid, iso, hm, at, matches, occAfter, anchorFor, recLabel, norm, status, overAt, nextAt, overdueAt, markDone, postpone, nid, desiredNotifications, syncPlan, deliveredToRemove, toNative, parseBackup, isValidData, readStored, backupObject, AUTO_DIR, AUTO_KEEP, autoBackupName, autoBackupList, autoBackupsToDelete, autoBackupDay, QUICK_TIMES, timeLabel, dayChoices, defaultRem, remSummary, JOURNAL_VERSION, JOURNAL_DAYS, JOURNAL_MAX, taskKind, editPrint, journalEntry, journalAdd, journalRead, journalStored, journalExport, backupJournal, journalMerge };
 })(typeof window !== 'undefined' ? window : globalThis);
