@@ -307,3 +307,5 @@ Créer « Test attente » avec un rappel **déjà passé** aujourd'hui, et une n
       n'est pas cachée par la barre de navigation du téléphone. Même chose sur l'écran d'une tâche.
 - [ ] 20.13 Supprimer une tâche (appui long ou écran de la tâche) : le message en bas dit
       « Supprimée : » suivi du titre (coupé par « … » s'il est long).
+- [ ] 20.14 Ouvrir une tâche « Test », changer seulement l'heure de son rappel › Enregistrer.
+      Menu ⋮ › « Exporter le journal » : la ligne « modifier » porte « chg » avec « heure » (sans les heures elles-mêmes).

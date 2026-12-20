@@ -317,7 +317,7 @@
   // Une ligne du journal, à calculer AVANT de modifier la tâche.
   // a : action ('fait', 'plus1h', 'demain', 'reporter', 'supprimer', 'sauter' = supprimer
   // seulement l'occurrence en cours d'une tâche répétée, 'creer', 'modifier', 'rouvrir',
-  // 'ouvrir', 'annuler' ; 'modifier' porte chg = ce qui a changé : 'titre', 'note', 'rappels'). src : d'où vient l'action ('notification', 'liste' = case ronde ou
+  // 'ouvrir', 'annuler' ; 'modifier' porte chg = ce qui a changé, voir editChanges). src : d'où vient l'action ('notification', 'liste' = case ronde ou
   // boutons de report d'une tâche en attente, 'balayage' = tâche balayée vers la droite,
   // 'ecran-tache', 'appui-long', 'faites', 'message' = bouton « Annuler » du message en bas
   // de l'écran). which : heure du rappel visé (action depuis une notification).
@@ -339,10 +339,33 @@
   }
   // Ce qu'une modification peut changer à une tâche (titre, note, rappels) : la ligne
   // « modifier » n'est écrite que si cette empreinte a changé.
-  const editParts = t => ({ titre: t.title, note: t.note || '', rappels: JSON.stringify([(t.rem || []).map(r => r.at), t.rec || null]) });
-  const editPrint = t => JSON.stringify(Object.values(editParts(t)));
-  // Ce qui a changé entre deux empreintes de editParts (pour la ligne « modifier » : champ chg).
-  const editChanges = (a, b) => Object.keys(a).filter(k => a[k] !== b[k]);
+  const editParts = t => ({ title: t.title, note: t.note || '', rem: (t.rem || []).map(r => ({ id: r.id, at: r.at })), rec: t.rec ? { ...t.rec } : null });
+  const editPrint = t => { const p = editParts(t); return JSON.stringify([p.title, p.note, p.rem.map(r => r.at), p.rec]); };
+  // Ce qui a changé entre deux empreintes de editParts, pour la ligne « modifier » (champ chg) :
+  // 'titre', 'note', 'date', 'heure' (d'un rappel, ou de la tâche répétée), 'frequence' (tâche répétée),
+  // 'nb-rappels' (rappel ajouté ou retiré), 'type-rappel' (aucun / à une date / répétée).
+  // Seulement la nature du changement, jamais les valeurs (choix de Sabine).
+  function editChanges(a, b) {
+    const out = [], add = k => { if (!out.includes(k)) out.push(k); };
+    if (a.title !== b.title) add('titre');
+    if (a.note !== b.note) add('note');
+    const kind = p => p.rec ? 'repete' : p.rem.length ? 'unique' : 'aucun';
+    if (kind(a) !== kind(b)) add('type-rappel');
+    else if (a.rec) {
+      if (a.rec.time !== b.rec.time) add('heure');
+      const rule = r => JSON.stringify({ ...r, time: null });
+      if (rule(a.rec) !== rule(b.rec)) add('frequence');
+    } else {
+      for (const r of a.rem) {
+        const x = b.rem.find(y => y.id === r.id);
+        if (!x) continue;
+        if (iso(r.at) !== iso(x.at)) add('date');
+        if (hm(r.at) !== hm(x.at)) add('heure');
+      }
+      if (a.rem.some(r => !b.rem.some(y => y.id === r.id)) || b.rem.some(r => !a.rem.some(y => y.id === r.id))) add('nb-rappels');
+    }
+    return out;
+  }
   // Ajoute une ligne et efface celles de plus de JOURNAL_DAYS jours.
   function journalAdd(entries, e, now) {
     return journalTrim([...entries, e], now);

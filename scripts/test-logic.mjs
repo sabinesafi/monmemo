@@ -451,4 +451,22 @@ test('message en bas : titre raccourci à 40 caractères', () => {
   assert.ok(MM.shortTitle(long).length <= 40);
 });
 
+test('journal « modifier » : on note ce qui a changé, pas les valeurs', () => {
+  const base = { title: 'Pain', note: '', rec: null, rem: [{ id: 'r1', at: T('2026-12-21T13:00') }] };
+  const chg = ch => [...MM.editChanges(MM.editParts(base), MM.editParts({ ...base, ...ch }))];
+  assert.deepEqual(chg({}), []);
+  assert.deepEqual(chg({ title: 'Pain complet' }), ['titre']);
+  assert.deepEqual(chg({ note: 'x' }), ['note']);
+  assert.deepEqual(chg({ rem: [{ id: 'r1', at: T('2026-12-22T13:00') }] }), ['date']);
+  assert.deepEqual(chg({ rem: [{ id: 'r1', at: T('2026-12-21T15:00') }] }), ['heure']);
+  assert.deepEqual(chg({ rem: [{ id: 'r1', at: T('2026-12-22T15:00') }] }), ['date', 'heure']);
+  assert.deepEqual(chg({ rem: [...base.rem, { id: 'r2', at: T('2026-12-23T09:00') }] }), ['nb-rappels']);
+  assert.deepEqual(chg({ rem: [] }), ['type-rappel']);
+  const rep = { title: 'Sport', note: '', rem: [], rec: { type: 'weekly', wd: 1, time: '08:20' } };
+  const chgRep = rec => [...MM.editChanges(MM.editParts(rep), MM.editParts({ ...rep, rec }))];
+  assert.deepEqual(chgRep({ type: 'weekly', wd: 1, time: '09:00' }), ['heure']);
+  assert.deepEqual(chgRep({ type: 'weekly', wd: 2, time: '08:20' }), ['frequence']);
+  assert.deepEqual(chgRep({ type: 'daily', time: '09:00' }), ['heure', 'frequence']);
+});
+
 console.log(`\n${n} tests réussis`);
