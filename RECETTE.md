@@ -39,9 +39,9 @@ Les tâches de test commencent toutes par « Test » pour les reconnaître.
       le message « Le titre est obligatoire » apparaît.
 - [ ] 3.2 Titre « Test retard », choisir « Aujourd'hui » › « Autre heure… »,
       mettre une heure **déjà passée** › Enregistrer.
-      Le message « Tâche créée » apparaît et la tâche est dans « Non honorées », en violet.
+      Le message « Tâche créée » apparaît et la tâche est dans « En attente », en violet.
 - [ ] 3.3 Ouvrir « Test retard », changer le titre en « Test retard 2 », ajouter une note › Enregistrer.
-      La liste montre le nouveau titre et la mention « Note ».
+      La liste montre le nouveau titre et, en petit dessous, la première ligne de la note.
 - [ ] 3.4 Cocher le rond à gauche de « Test retard 2 » : elle disparaît de la liste,
       un message « Fait : … » s'affiche avec « Annuler ».
       Appuyer sur « Annuler » (dans les 5 secondes) : la tâche revient.
@@ -100,8 +100,8 @@ Ceci vérifie l'import **et** efface toutes les tâches de test d'un coup.
 
 ### 6. Récap du matin
 
-- [ ] 6.1 Un matin où au moins une tâche est non honorée avant 9h, à 9h arrive une notification
-      « Récap du matin : N tâche(s) non honorée(s) » avec leurs titres.
+- [ ] 6.1 Un matin où au moins une tâche est en attente avant 9h, à 9h arrive une notification
+      « Récap du matin : N tâche(s) en attente » avec leurs titres.
       L'appui dessus ouvre la liste.
 
 ### 7. Notifications, autres cas
@@ -272,3 +272,31 @@ Créer une tâche « Test série » répétée tous les jours, à une heure qui 
       « Supprimer cette tâche ? » depuis l'écran de la tâche).
 - [ ] 19.6 Menu ⋮ › « Exporter le journal » : une ligne « sauter » donne l'occurrence supprimée
       (« occurrence ») et le rappel suivant (« vers »).
+
+### 20. Liste des tâches : « En attente », note, report, balayage
+
+Créer « Test attente » avec un rappel **déjà passé** aujourd'hui, et une note de deux lignes
+(une première ligne longue, qui dépasse la largeur de l'écran, puis une deuxième ligne).
+
+- [ ] 20.1 La section du haut s'appelle « En attente » (plus « Non honorées »), toujours en violet.
+      Quand elle est vide, elle dit « Rien en attente. ».
+- [ ] 20.2 Sous « Test attente », la première ligne de la note s'affiche en petit, coupée par « … »
+      au bord de l'écran. La deuxième ligne n'apparaît pas. Le mot « Note » n'apparaît plus.
+- [ ] 20.3 Sous « Test attente », trois boutons : « +1h », « Demain », « Autre… ».
+      Les tâches des autres sections n'en ont pas.
+- [ ] 20.4 « +1h » : la tâche passe dans « À venir », une heure plus tard, avec
+      « Reporté à … Annuler ». « Annuler » la remet dans « En attente ».
+- [ ] 20.5 « Demain » : la tâche passe à demain, **à l'heure du rappel manqué**.
+      « Autre… » ouvre la fenêtre « Reporter » ; choisir une date la reporte.
+- [ ] 20.6 Balayer une tâche « Test » vers la droite en commençant sur son texte (pas au bord de l'écran) :
+      la ligne suit le doigt et découvre « ✓ Fait » sur fond bleu-violet. Lâcher après la moitié de l'écran :
+      la tâche est faite, avec « Fait : … Annuler ». « Annuler » la remet. La tâche ne s'ouvre pas.
+- [ ] 20.7 Balayer seulement un petit peu puis lâcher : la ligne revient à sa place, rien n'est fait.
+- [ ] 20.8 Faire défiler la liste de haut en bas avec le doigt posé sur des tâches : rien n'est coché,
+      la liste défile normalement. Balayer vers la gauche ne fait rien.
+- [ ] 20.9 Balayer une tâche répétée : « Fait pour cette fois », le rappel suivant est programmé.
+- [ ] 20.10 L'appui long (17.1) fonctionne toujours. Balayer en partant du tout bord gauche de l'écran :
+      si le téléphone utilise les gestes de navigation, c'est le geste « Retour » du téléphone
+      (l'appli passe en arrière-plan) et la tâche n'est pas cochée. Noter si ça arrive souvent par erreur.
+- [ ] 20.11 Menu ⋮ › « Exporter le journal » : les reports de 20.4 et 20.5 sont notés avec « liste »,
+      et le balayage de 20.6 avec « balayage ».

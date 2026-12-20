@@ -409,4 +409,38 @@ test('journal : une occurrence supprimée est datée en clair dans le fichier ex
   assert.deepEqual([x.entries[0].occurrence, x.entries[0].vers], ['2026-12-21 16:00', '2026-12-28 16:00']);
 });
 
+test('récap du matin : il parle de tâches « en attente »', () => {
+  const now = T('2026-12-20T07:00');
+  const one = [{ id: 'a', title: 'Ta', done: false, rem: [{ id: 'r', at: T('2026-12-19T10:00') }], rec: null }];
+  const two = [...one, { ...one[0], id: 'b', title: 'Tb' }];
+  assert.equal(MM.desiredNotifications(one, now).find(w => w.kind === 'recap').title, 'Récap du matin : 1 tâche en attente');
+  assert.equal(MM.desiredNotifications(two, now).find(w => w.kind === 'recap').title, 'Récap du matin : 2 tâches en attente');
+});
+test('récap du matin : un récap programmé avec l’ancienne formulation est remplacé', () => {
+  const now = T('2026-12-20T07:00'), T9 = T('2026-12-20T09:00');
+  const tasks = [{ id: 'a', title: 'Ta', done: false, rem: [{ id: 'r', at: T('2026-12-19T10:00') }], rec: null }];
+  const ancien = { id: MM.nid(`recap|${T9}|Ta`), extra: { k: 'recap', at: T9 } }; // identifiant d'avant le changement de titre
+  const plan = MM.syncPlan(MM.desiredNotifications(tasks, now), [ancien], now);
+  assert.deepEqual(plan.cancel, [ancien.id]);
+  assert.ok(plan.add.some(w => w.kind === 'recap' && w.at === T9));
+});
+test('liste : première ligne non vide de la note', () => {
+  assert.equal(MM.noteLine('\n  Code 1234  \nDeuxième ligne'), 'Code 1234');
+  assert.equal(MM.noteLine(''), '');
+  assert.equal(MM.noteLine(undefined), '');
+  assert.equal(MM.noteLine(' \n '), '');
+});
+test('balayage : un geste franchement horizontal vers la droite, sinon un défilement', () => {
+  assert.equal(MM.swipeKind(5, 3), null, 'trop court pour décider');
+  assert.equal(MM.swipeKind(30, 4), 'swipe');
+  assert.equal(MM.swipeKind(30, 25), 'other', 'en diagonale : on laisse défiler');
+  assert.equal(MM.swipeKind(2, 30), 'other', 'vertical : défilement');
+  assert.equal(MM.swipeKind(-30, 0), 'other', 'vers la gauche : rien');
+});
+test('balayage : la tâche est faite au-delà de 40 % de la largeur', () => {
+  assert.equal(MM.swipeDone(160, 400), true);
+  assert.equal(MM.swipeDone(159, 400), false);
+  assert.equal(MM.swipeDone(300, 0), false, 'largeur inconnue : rien');
+});
+
 console.log(`\n${n} tests réussis`);

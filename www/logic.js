@@ -137,15 +137,18 @@
       const titles = list.map(t => t.title), k = list.length;
       out.push({
         kind: 'recap', at: T, n: k,
-        title: `Récap du matin : ${k} tâche${k > 1 ? 's' : ''} non honorée${k > 1 ? 's' : ''}`,
+        title: recapTitle(k),
         body: titles.slice(0, 5).join(' · ') + (k > 5 ? ` · +${k - 5} autres` : ''),
         inboxList: titles.slice(0, 5),
         summaryText: k > 5 ? `+${k - 5} autres` : undefined,
-        id: nid(`recap|${T}|${titles.join('|')}`),
+        // Le titre fait partie de l'identifiant : si sa formulation change, les récaps déjà programmés sont remplacés.
+        id: nid(`recap|${T}|${recapTitle(k)}|${titles.join('|')}`),
       });
     }
     return out;
   }
+
+  const recapTitle = k => `Récap du matin : ${k} tâche${k > 1 ? 's' : ''} en attente`;
 
   // Réconciliation : compare les notifications voulues (want) avec celles déjà programmées
   // dans le téléphone (pending). Renvoie les identifiants à annuler et les notifications à ajouter.
@@ -285,13 +288,27 @@
   const JOURNAL_MAX = 3000;  // et au plus 3 000 lignes : les plus anciennes sont effacées
   // Garde les lignes récentes (JOURNAL_DAYS), dans l'ordre, au plus JOURNAL_MAX.
   const journalTrim = (entries, now) => entries.filter(x => x.at > now - JOURNAL_DAYS * D).slice(-JOURNAL_MAX);
+  // ---------- Liste des tâches ----------
+  // Première ligne non vide de la note, affichée en petit sous le titre ('' si pas de note).
+  const noteLine = note => (String(note || '').split('\n').map(l => l.trim()).find(Boolean) || '');
+  // Balayage d'une ligne : le geste n'est reconnu qu'au-delà de SWIPE_START pixels, et
+  // seulement s'il est franchement horizontal (sinon c'est un défilement de la liste).
+  const SWIPE_START = 10, SWIPE_DONE = 0.4; // pixels ; part de la largeur de la ligne
+  function swipeKind(dx, dy) {
+    if (Math.abs(dx) < SWIPE_START && Math.abs(dy) < SWIPE_START) return null; // pas encore décidé
+    return dx > 0 && Math.abs(dx) > 1.5 * Math.abs(dy) ? 'swipe' : 'other';
+  }
+  // Le doigt relâché après dx pixels sur une ligne de largeur width : la tâche est-elle faite ?
+  const swipeDone = (dx, width) => width > 0 && dx >= SWIPE_DONE * width;
+
   // Type de rappel d'une tâche : 'repete', 'unique' (une ou plusieurs dates) ou 'aucun'.
   const taskKind = t => t.rec ? 'repete' : t.rem && t.rem.length ? 'unique' : 'aucun';
   const minutes = ms => Math.round(ms / 60000);
   // Une ligne du journal, à calculer AVANT de modifier la tâche.
   // a : action ('fait', 'plus1h', 'demain', 'reporter', 'supprimer', 'sauter' = supprimer
   // seulement l'occurrence en cours d'une tâche répétée, 'creer', 'modifier', 'rouvrir',
-  // 'ouvrir', 'annuler'). src : d'où vient l'action ('notification', 'liste',
+  // 'ouvrir', 'annuler'). src : d'où vient l'action ('notification', 'liste' = case ronde ou
+  // boutons de report d'une tâche en attente, 'balayage' = tâche balayée vers la droite,
   // 'ecran-tache', 'appui-long', 'faites', 'message' = bouton « Annuler » du message en bas
   // de l'écran). which : heure du rappel visé (action depuis une notification).
   // Lignes écrites ailleurs que par cette fonction (pas de tâche) : 'ouvrir-recap' (appui sur le
@@ -374,5 +391,5 @@
     return fmt(new Date(y, mo - 1, d, 12), { weekday: 'long', day: 'numeric', month: 'long' }) + ' à ' + timeLabel(time);
   }
 
-  root.MM = { FORMAT_VERSION, MIGRATIONS, migrate, H, D, WD, DEFAULT_TIME, pad, mid, iso, hm, at, matches, occAfter, anchorFor, recLabel, norm, status, overAt, nextAt, overdueAt, markDone, skipOccurrence, postpone, nid, desiredNotifications, syncPlan, deliveredToRemove, toNative, parseBackup, isValidData, readStored, backupObject, AUTO_DIR, AUTO_KEEP, autoBackupName, autoBackupList, autoBackupsToDelete, autoBackupDay, QUICK_TIMES, timeLabel, dayChoices, defaultRem, remSummary, JOURNAL_VERSION, JOURNAL_DAYS, JOURNAL_MAX, taskKind, editPrint, journalEntry, journalAdd, journalRead, journalStored, journalExport, backupJournal, journalMerge };
+  root.MM = { FORMAT_VERSION, MIGRATIONS, migrate, H, D, WD, DEFAULT_TIME, pad, mid, iso, hm, at, matches, occAfter, anchorFor, recLabel, norm, status, overAt, nextAt, overdueAt, markDone, skipOccurrence, postpone, nid, desiredNotifications, syncPlan, deliveredToRemove, toNative, parseBackup, isValidData, readStored, backupObject, AUTO_DIR, AUTO_KEEP, autoBackupName, autoBackupList, autoBackupsToDelete, autoBackupDay, QUICK_TIMES, timeLabel, dayChoices, defaultRem, remSummary, JOURNAL_VERSION, JOURNAL_DAYS, JOURNAL_MAX, taskKind, editPrint, noteLine, SWIPE_START, SWIPE_DONE, swipeKind, swipeDone, journalEntry, journalAdd, journalRead, journalStored, journalExport, backupJournal, journalMerge };
 })(typeof window !== 'undefined' ? window : globalThis);
