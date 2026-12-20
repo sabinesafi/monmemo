@@ -659,7 +659,7 @@ await test('journal : écran de la tâche (modifier, reporter, fait) et « Rouvr
   await app.press('reopen', undefined, 'b');
   assert.deepEqual(app.journalEntries().map(e => e.a + '/' + e.src), ['modifier/ecran-tache', 'demain/ecran-tache', 'fait/ecran-tache', 'rouvrir/faites']);
   assert.equal(app.journalEntries()[0].title, 'Tâche a renommée', 'le titre au moment de l’action');
-  assert.deepEqual(app.journalEntries()[0].chg, ['titre'], 'ce qui a changé');
+  assert.deepEqual([...app.journalEntries()[0].chg], ['titre'], 'ce qui a changé');
   assert.equal(JSON.parse(app.store.get('monmemo')).tasks.find(t => t.id === 'b').done, false);
 });
 await test('journal : la copie automatique contient le journal, y compris la création qui vient d’être faite', async () => {
