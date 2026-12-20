@@ -384,7 +384,7 @@ function save() {
   const isNew = !d.id;
   const t = isNew ? { id: uid(), list: 'ma-liste', title: '', note: '', done: false, created: now(), rem: [], rec: null, base: null, next: null } : byId(d.id);
   if (!t) { st.view = 'home'; render(); return; }
-  const before = MM.editPrint(t);
+  const before = MM.editParts(t);
   t.title = d.title.trim(); t.note = d.note.trim();
   if (d.mode === 'rec') {
     const nr = { ...d.rec };
@@ -399,7 +399,9 @@ function save() {
   if (isNew) data.tasks.push(t);
   MM.norm(t, now()); // calcule le prochain rappel d'une tâche répétée, noté dans le journal
   // Avant commit : la copie automatique contient la ligne. « Enregistrer » sans rien changer n'écrit rien.
-  if (isNew || MM.editPrint(t) !== before) logAction(entry(isNew ? 'creer' : 'modifier', t, 'ecran-tache'));
+  const chg = isNew ? [] : MM.editChanges(before, MM.editParts(t));
+  if (isNew) logAction(entry('creer', t, 'ecran-tache'));
+  else if (chg.length) { const e = entry('modifier', t, 'ecran-tache'); e.chg = chg; logAction(e); }
   st.view = 'home';
   toast(isNew ? 'Tâche créée.' : 'Tâche enregistrée.');
   commit();

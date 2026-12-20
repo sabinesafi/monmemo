@@ -317,7 +317,7 @@
   // Une ligne du journal, à calculer AVANT de modifier la tâche.
   // a : action ('fait', 'plus1h', 'demain', 'reporter', 'supprimer', 'sauter' = supprimer
   // seulement l'occurrence en cours d'une tâche répétée, 'creer', 'modifier', 'rouvrir',
-  // 'ouvrir', 'annuler'). src : d'où vient l'action ('notification', 'liste' = case ronde ou
+  // 'ouvrir', 'annuler' ; 'modifier' porte chg = ce qui a changé : 'titre', 'note', 'rappels'). src : d'où vient l'action ('notification', 'liste' = case ronde ou
   // boutons de report d'une tâche en attente, 'balayage' = tâche balayée vers la droite,
   // 'ecran-tache', 'appui-long', 'faites', 'message' = bouton « Annuler » du message en bas
   // de l'écran). which : heure du rappel visé (action depuis une notification).
@@ -339,7 +339,10 @@
   }
   // Ce qu'une modification peut changer à une tâche (titre, note, rappels) : la ligne
   // « modifier » n'est écrite que si cette empreinte a changé.
-  const editPrint = t => JSON.stringify([t.title, t.note || '', (t.rem || []).map(r => r.at), t.rec || null]);
+  const editParts = t => ({ titre: t.title, note: t.note || '', rappels: JSON.stringify([(t.rem || []).map(r => r.at), t.rec || null]) });
+  const editPrint = t => JSON.stringify(Object.values(editParts(t)));
+  // Ce qui a changé entre deux empreintes de editParts (pour la ligne « modifier » : champ chg).
+  const editChanges = (a, b) => Object.keys(a).filter(k => a[k] !== b[k]);
   // Ajoute une ligne et efface celles de plus de JOURNAL_DAYS jours.
   function journalAdd(entries, e, now) {
     return journalTrim([...entries, e], now);
@@ -401,5 +404,5 @@
     return fmt(new Date(y, mo - 1, d, 12), { weekday: 'long', day: 'numeric', month: 'long' }) + ' à ' + timeLabel(time);
   }
 
-  root.MM = { FORMAT_VERSION, MIGRATIONS, migrate, H, D, WD, DEFAULT_TIME, pad, mid, iso, hm, at, matches, occAfter, anchorFor, recLabel, norm, status, overAt, nextAt, overdueAt, markDone, skipOccurrence, postpone, nid, desiredNotifications, syncPlan, deliveredToRemove, toNative, parseBackup, isValidData, readStored, backupObject, AUTO_DIR, AUTO_KEEP, autoBackupName, autoBackupList, autoBackupsToDelete, autoBackupDay, QUICK_TIMES, timeLabel, dayChoices, defaultRem, remSummary, JOURNAL_VERSION, JOURNAL_DAYS, JOURNAL_MAX, taskKind, editPrint, noteLine, shortTitle, SWIPE_START, SWIPE_DONE, swipeKind, swipeDone, journalEntry, journalAdd, journalRead, journalStored, journalExport, backupJournal, journalMerge };
+  root.MM = { FORMAT_VERSION, MIGRATIONS, migrate, H, D, WD, DEFAULT_TIME, pad, mid, iso, hm, at, matches, occAfter, anchorFor, recLabel, norm, status, overAt, nextAt, overdueAt, markDone, skipOccurrence, postpone, nid, desiredNotifications, syncPlan, deliveredToRemove, toNative, parseBackup, isValidData, readStored, backupObject, AUTO_DIR, AUTO_KEEP, autoBackupName, autoBackupList, autoBackupsToDelete, autoBackupDay, QUICK_TIMES, timeLabel, dayChoices, defaultRem, remSummary, JOURNAL_VERSION, JOURNAL_DAYS, JOURNAL_MAX, taskKind, editParts, editPrint, editChanges, noteLine, shortTitle, SWIPE_START, SWIPE_DONE, swipeKind, swipeDone, journalEntry, journalAdd, journalRead, journalStored, journalExport, backupJournal, journalMerge };
 })(typeof window !== 'undefined' ? window : globalThis);
