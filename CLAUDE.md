@@ -43,6 +43,7 @@ notifications directement, on modifie les tâches puis on resynchronise.
   (modèle de téléphone, contenu ou nombre de ses tâches, chemins de son ordinateur…).
   Écrire « le téléphone », et des exemples inventés dans les tests.
 - `npm test` doit passer avant toute pull request.
+- Pas de commit « tmp » ou « wip » dans une pull request : les regrouper avant de la proposer.
 - Toute fonctionnalité visible ajoutée ou modifiée met à jour `RECETTE.md`
   (catalogue numéroté des vérifications sur le téléphone).
 - Chaque PR qui touche l'appli dit à Sabine, en termes simples, quels éléments
