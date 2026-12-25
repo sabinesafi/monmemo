@@ -309,7 +309,7 @@ function doneHtml() {
 function toDraft(t) {
   const r = t && t.rec, n = new Date(now());
   const d = {
-    id: t ? t.id : null, title: t ? t.title : '', note: t ? t.note || '' : '', err: 0,
+    id: t ? t.id : null, title: t ? t.title : '', note: t ? t.note || '' : '', noteOpen: false, err: 0,
     mode: r ? 'rec' : 'rem',
     rems: r ? [] : t && t.rem.length ? t.rem.map(x => ({ id: x.id, date: iso(x.at), time: hm(x.at) })) : [newRem()],
     rec: r ? { ...r } : { type: 'weekly', wd: n.getDay(), n: 2, day: n.getDate(), nth: 1, time: '' },
@@ -325,7 +325,7 @@ function harvest() {
   if (st.view !== 'edit') return;
   const g = id => document.getElementById(id), d = draft, r = d.rec;
   if (g('fTitle')) d.title = g('fTitle').value;
-  if (g('fNote')) d.note = g('fNote').value;
+  if (d.noteOpen && g('fNote')) d.note = g('fNote').value;
   // Calendrier et horloge (« Autre jour… », « Autre heure… ») : une valeur vide ne change rien.
   // « Autre jour… » donne la date et l'heure (« AAAA-MM-JJTHH:MM ») : Android enchaîne le calendrier puis l'horloge.
   d.rems.forEach(x => {
@@ -356,13 +356,18 @@ function editHtml() {
     ${t && t.rec && !t.done ? '<p class="hint">Ces réglages valent pour toute la série. Pour changer seulement le prochain rappel : « Reporter ».</p>' : ''}`;
   const remH = d.rems.map((x, i) => remHtml(x, i, d.rems.length)).join('')
     + `<div class="chips"><button class="chip" data-act="add-rem">+ Ajouter un autre rappel</button></div>`;
-  return `<div class="bar"><button class="icon" data-act="home" aria-label="Retour">←</button><h2>${d.id ? 'Tâche' : 'Nouvelle tâche'}</h2></div>
+  return `<div class="bar"><button class="icon" data-act="home" aria-label="Annuler">✕</button><h2>${d.id ? 'Tâche' : 'Nouvelle tâche'}</h2><button class="btn ${d.id ? 'soft' : 'pri'}" data-act="save">Enregistrer</button></div>
   <div class="form">${t && !t.done ? `<div class="acts"><button class="btn ok" data-act="f-done">✓ Fait</button>${MM.status(t, now()) !== 'none' ? '<button class="btn" data-act="f-post">Reporter</button>' : ''}<button class="btn ghost danger" data-act="f-del">Supprimer</button></div>` : ''}
   <label class="fl" for="fTitle">Titre</label><input id="fTitle" value="${esc(d.title)}" placeholder="Appeler le notaire" autocomplete="off" enterkeyhint="done">${d.err ? '<p class="err">Le titre est obligatoire.</p>' : ''}
-  <label class="fl" for="fNote">Note <span class="opt">optionnelle</span></label><textarea id="fNote" rows="2">${esc(d.note)}</textarea>
+  ${noteHtml(d)}
   <p class="fl">Rappels</p><div class="seg">${[['rem', 'À une date'], ['rec', 'Répéter']].map(([v, l]) => `<button data-act="mode" data-v="${v}" aria-pressed="${d.mode === v}">${l}</button>`).join('')}</div>
-  ${d.mode === 'rem' ? remH : recH}
-  <div class="foot"><button class="btn" data-act="home">Annuler</button><button class="btn pri" data-act="save">Enregistrer</button></div></div>`;
+  ${d.mode === 'rem' ? remH : recH}</div>`;
+}
+// La note, rarement utilisée, est repliée sur une ligne ; un appui l'ouvre ou la referme.
+function noteHtml(d) {
+  const line = MM.noteLine(d.note);
+  const label = d.noteOpen ? '<b>Note</b>' : line ? `<b>Note</b> : ${esc(line)}` : '<b>Ajouter une note</b>';
+  return `<button class="fold" data-act="note" aria-expanded="${d.noteOpen}"><span>${label}</span><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>${d.noteOpen ? `<textarea id="fNote" rows="3" aria-label="Note">${esc(d.note)}</textarea>` : ''}`;
 }
 // Un rappel « À une date » : déplié (boutons des jours et des heures), ou résumé en une ligne.
 function remHtml(x, i, count) {
@@ -382,7 +387,7 @@ function remHtml(x, i, count) {
 function save() {
   harvest();
   const d = draft;
-  if (!d.title.trim()) { d.err = 1; render(); return; }
+  if (!d.title.trim()) { d.err = 1; render(); scrollTo(0, 0); return; } // l'erreur s'affiche en haut, sous le titre
   const isNew = !d.id;
   const t = isNew ? { id: uid(), list: 'ma-liste', title: '', note: '', done: false, created: now(), rem: [], rec: null, base: null, next: null } : byId(d.id);
   if (!t) { st.view = 'home'; render(); return; }
@@ -539,6 +544,10 @@ document.addEventListener('click', e => {
     }
     case 'save': return save();
     case 'mode': harvest(); draft.mode = b.dataset.v; if (draft.mode === 'rem' && !draft.rems.length) addRem(); return render();
+    case 'note':
+      harvest(); draft.noteOpen = !draft.noteOpen; render();
+      if (draft.noteOpen && !draft.note) document.getElementById('fNote').focus(); // note vide : le clavier s'ouvre
+      return;
     case 'add-rem': harvest(); addRem(); return render();
     case 'open-rem': harvest(); draft.open = id; return render();
     case 'rem-day': case 'rem-time': {

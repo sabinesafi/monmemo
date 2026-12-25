@@ -60,6 +60,7 @@ ul{list-style:none;margin:0;padding:0}
 .bar h2{flex:1;font-size:20px;margin:0}
 .btn{border:1px solid var(--line);background:var(--bg);border-radius:99px;padding:8px 16px;min-height:44px;font-weight:600}
 .btn.pri{background:var(--pri);border-color:var(--pri);color:var(--on)}
+.btn.soft{background:var(--soft);border-color:var(--soft);color:var(--pri)}
 .btn.ok{color:var(--ok);border-color:currentColor}
 .btn.danger{color:var(--mu)}
 .btn.ghost{border-color:transparent}
@@ -93,8 +94,11 @@ textarea{resize:vertical}
 .remc{display:flex;align-items:center;gap:4px;background:var(--soft);border-radius:12px;padding:4px 4px 4px 12px;margin-top:8px}
 .remo{flex:1;border:0;background:transparent;text-align:left;min-height:44px;font-size:15px;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0}
 .remo .mod{color:var(--pri);font-weight:600;font-size:14px;flex:none}
-.foot{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:8px;margin-top:16px}
-.foot .btn{min-height:52px;font-size:17px}
+.fold{display:flex;align-items:center;gap:8px;width:100%;border:0;background:transparent;color:var(--mu);text-align:left;font-size:15px;min-height:44px;padding:0}
+.fold span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fold b{font-weight:600}
+.fold svg{flex:none}
+.fold[aria-expanded=true] svg{transform:rotate(180deg)}
 .inl{display:flex;align-items:center;gap:8px;margin-top:8px}
 .inl input{width:5.5em}
 .prev{background:var(--soft);border-radius:12px;padding:10px 12px;margin-top:10px;font-size:15px}

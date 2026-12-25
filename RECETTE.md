@@ -35,7 +35,7 @@ Les tâches de test commencent toutes par « Test » pour les reconnaître.
 
 ### 3. Tâches dans l'appli
 
-- [ ] 3.1 Bouton + › appuyer sur « Enregistrer » (en bas de l'écran) sans titre :
+- [ ] 3.1 Bouton + › appuyer sur « Enregistrer » (en haut à droite) sans titre :
       le message « Le titre est obligatoire » apparaît.
 - [ ] 3.2 Titre « Test retard », choisir « Aujourd'hui » › « Autre heure… »,
       mettre une heure **déjà passée** › Enregistrer.
@@ -218,7 +218,11 @@ automatiquement quand l'appli est réinstallée, ou sur un nouveau téléphone.
       sur fond violet clair (« Rappel 1 : … · Modifier »), et un rappel 2 s'ouvre sur Demain 9h.
       Toucher la ligne du rappel 1 la rouvre, et le rappel 2 se replie.
 - [ ] 16.7 Avec deux rappels, le × en retire un ; le dernier rappel n'a pas de ×. Enregistrer : la tâche a bien ses rappels aux bons moments.
-- [ ] 16.8 « Annuler » (en bas, à gauche d'« Enregistrer ») revient à la liste sans rien enregistrer.
+- [ ] 16.8 La croix ✕ (en haut à gauche) revient à la liste sans rien enregistrer. « Enregistrer » est en haut
+      à droite et reste visible quand on fait défiler l'écran ou que le clavier est ouvert.
+- [ ] 16.9 « Ajouter une note » (sous le titre) : un appui ouvre le champ et le clavier. Écrire deux lignes,
+      appuyer sur « Note » : elle se replie et montre la première ligne avec « … ». Enregistrer, rouvrir
+      la tâche : la note est repliée, et complète quand on l'ouvre.
 
 ### 17. Appui long sur une tâche
 
@@ -312,7 +316,7 @@ Créer « Test attente » avec un rappel **déjà passé** aujourd'hui, et une n
       pas dessous. En faisant défiler, rien ne passe sous l'heure. En bas de la liste, la dernière tâche
       n'est pas cachée par la barre de navigation du téléphone. Même chose sur l'écran d'une tâche.
       Les boutons de navigation sont sur un fond uni : le texte des tâches ne se mélange pas avec eux.
-      Faire défiler l'écran d'une tâche, puis « Tâches faites » : l'en-tête « ← » reste entier sous l'heure.
+      Faire défiler l'écran d'une tâche, puis « Tâches faites » : l'en-tête reste entier sous l'heure.
 - [ ] 20.13 Supprimer une tâche (appui long ou écran de la tâche) : le message en bas dit
       « Supprimée : » suivi du titre (coupé par « … » s'il est long).
 - [ ] 20.14 Ouvrir une tâche « Test », changer seulement l'heure de son rappel › Enregistrer.

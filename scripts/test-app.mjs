@@ -416,13 +416,36 @@ await test('tâche sans rappel d’une ancienne sauvegarde : visible, et demain 
   await app.press('save');
   assert.deepEqual(JSON.parse(app.store.get('monmemo')).tasks.find(t => t.id === 'a').rem.map(r => r.at), [dayAt(1, 9)]);
 });
-await test('écran d’une tâche : « Annuler » et « Enregistrer » sont en bas', async () => {
+await test('écran d’une tâche : « Annuler » (✕) et « Enregistrer » sont en haut', async () => {
   const app = await startApp();
   await newTask(app);
   const html = app.html();
-  assert.ok(html.indexOf('data-act="save"') > html.indexOf('data-act="add-rem"'), 'Enregistrer après les rappels');
+  assert.ok(html.indexOf('data-act="save"') < html.indexOf('id="fTitle"'), 'Enregistrer avant le titre');
+  assert.equal(html.split('data-act="save"').length, 2, 'un seul bouton Enregistrer');
   await app.press('home');
   assert.ok(!app.store.has('monmemo') || JSON.parse(app.store.get('monmemo')).tasks.length === 0, 'Annuler n’enregistre rien');
+});
+
+await test('« Enregistrer » sans titre : l’erreur est en haut de l’écran, donc on y remonte', async () => {
+  const app = await startApp();
+  await newTask(app, '');
+  app.setScroll(300);
+  await app.press('save');
+  assert.ok(app.html().includes('Le titre est obligatoire'));
+  assert.equal(app.scrollY(), 0);
+});
+await test('note : repliée à l’ouverture, un appui l’ouvre, et replier garde le texte', async () => {
+  const app = await startApp();
+  await newTask(app);
+  assert.ok(app.html().includes('Ajouter une note') && !app.html().includes('id="fNote"'));
+  await app.press('note');
+  assert.ok(app.html().includes('id="fNote"'));
+  app.el('fNote').value = 'Première ligne\nDeuxième';
+  await app.press('note');
+  assert.ok(app.html().includes('<b>Note</b> : Première ligne …') && !app.html().includes('id="fNote"'));
+  app.el('fNote').value = 'valeur périmée';
+  await app.press('save');
+  assert.equal(savedTask(app).note, 'Première ligne\nDeuxième', 'note repliée : enregistrée sans être relue');
 });
 
 // ---------- Appui long sur une tâche de la liste ----------
@@ -726,6 +749,7 @@ await test('journal : « Enregistrer » sans rien changer n’écrit pas de lign
   const app = await startApp({ stored: JSON.stringify({ version: 1, tasks: [{ id: 'a', title: 'Tâche a', note: 'Une note', done: false, rem: [{ id: 'r', at }], rec: null }] }) });
   await app.press('open', undefined, 'a');
   app.el('fTitle').value = 'Tâche a';
+  await app.press('note');
   app.el('fNote').value = 'Une note';
   await app.press('save');
   assert.ok(!app.store.has('monmemo-journal'));
