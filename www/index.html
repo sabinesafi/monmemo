@@ -65,7 +65,13 @@ ul{list-style:none;margin:0;padding:0}
 .btn.danger{color:var(--mu)}
 .btn.ghost{border-color:transparent}
 .form{padding:16px;display:grid;gap:8px}
-.acts{display:flex;flex-wrap:wrap;gap:8px;padding-bottom:8px;border-bottom:1px solid var(--line);margin-bottom:4px}
+/* Barre fixe en bas d'une tâche existante (Supprimer, Fait, Reporter), au-dessus des boutons du téléphone. */
+.abar{position:fixed;bottom:0;left:0;right:0;max-width:560px;margin:0 auto;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 16px calc(10px + var(--sb));background:var(--bg);border-top:1px solid var(--line);z-index:9}
+.abar .ghost{padding:8px 10px;font-weight:500}
+.abar .ok{padding:8px 24px}
+.abar .pri{flex:1;min-height:50px;font-size:17px}
+/* Clavier ouvert : peu de hauteur, la barre passe à la fin de la page pour ne pas cacher les champs. */
+@media (max-height:480px){.abar{position:static}}
 .fl{font-size:14px;font-weight:600;color:var(--mu);margin:10px 0 0}
 .opt{font-weight:400}
 input,select,textarea{font-size:16px;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:10px 12px;min-height:46px;width:100%}
@@ -127,6 +133,21 @@ textarea{resize:vertical}
 .dlgc p{margin:0;color:var(--mu);font-size:15px}
 .dlgc .col{display:grid;gap:8px;margin-top:12px}
 .dlgc .btn{min-height:40px;font-size:15px;padding:4px 16px}
+/* Calendrier « Autre jour… » : 6 rangées toujours réservées, pour que la fenêtre ne change pas de hauteur. */
+.veil.cal{padding:12px}
+.cal .dlgc{max-width:380px;padding:18px 16px 16px}
+.cal .dlgc h3{color:var(--pri);font-size:21px;line-height:1.25}
+.cm{display:flex;align-items:center;justify-content:space-between}
+.cm .icon:disabled{opacity:.3}
+.cw,.cg{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
+.cw{text-align:center;font-size:13px;font-weight:600;color:var(--mu)}
+.cg{grid-template-rows:repeat(6,42px)}
+.cd{border:0;background:transparent;border-radius:12px;padding:0;margin:1px;font-weight:500}
+.cd.we{background:var(--card)}
+.cd:disabled{background:transparent;color:var(--mu);opacity:.55}
+.cd.on{background:var(--pri);color:var(--on);font-weight:700}
+.cf{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:8px;margin-top:4px}
+.cal .cf .btn{min-height:48px;font-size:16px}
 .btn.out{color:var(--pri);border-color:var(--pri)}
 </style>
 </head>

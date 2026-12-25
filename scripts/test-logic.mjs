@@ -469,4 +469,18 @@ test('journal « modifier » : on note ce qui a changé, pas les valeurs', () =>
   assert.deepEqual(chgRep({ type: 'daily', time: '09:00' }), ['heure', 'frequence']);
 });
 
+test('calendrier : semaines du lundi au dimanche, jours passés non proposés', () => {
+  const now = T('2026-12-25T16:00');
+  const dec = MM.calendarMonth(2026, 11, now);
+  assert.equal(dec.title, 'Décembre 2026');
+  assert.equal(dec.lead, 1, 'le 1er décembre 2026 est un mardi');
+  assert.equal(dec.days.length, 31);
+  assert.deepEqual(dec.days.filter(d => !d.past).map(d => d.n), [25, 26, 27, 28, 29, 30, 31]);
+  assert.deepEqual([dec.days[25].weekend, dec.days[26].weekend, dec.days[27].weekend], [true, true, false]);
+  const jan = MM.calendarMonth(2027, 0, now);
+  assert.equal(jan.lead, 4);
+  assert.deepEqual([jan.days[13].date, jan.days[13].label], ['2027-01-14', 'jeudi 14 janvier']);
+  assert.equal(MM.calendarMonth(2028, 1, now).days.length, 29, 'année bissextile');
+});
+
 console.log(`\n${n} tests réussis`);

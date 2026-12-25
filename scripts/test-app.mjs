@@ -350,7 +350,7 @@ await test('rappel : un appui sur une heure puis un jour suffit', async () => {
   await app.press('save');
   assert.deepEqual(savedTask(app).rem.map(r => r.at), [dayAt(3, 17)]);
 });
-await test('rappel : « Autre heure… » et « Autre jour… » prennent la valeur choisie', async () => {
+await test('rappel : « Autre heure… » prend la valeur choisie', async () => {
   const app = await startApp();
   await newTask(app);
   const [id] = remIds(app.html());
@@ -358,18 +358,49 @@ await test('rappel : « Autre heure… » et « Autre jour… » prennent la val
   await app.change('rt-' + id);
   assert.ok(app.html().includes('à 10h30'), 'résumé mis à jour');
   assert.ok(app.html().includes('<label class="pill on">10h30'), 'l’heure choisie remplace « Autre heure… »');
-  // « Autre jour… » : calendrier puis horloge, la date et l'heure arrivent ensemble
-  app.el('rt-' + id).value = '';
-  app.el('rd-' + id).value = isoDay(20) + 'T18:45';
-  await app.change('rd-' + id);
   await app.press('save');
-  assert.deepEqual(savedTask(app).rem.map(r => r.at), [dayAt(20, 18, 45)]);
+  assert.deepEqual(savedTask(app).rem.map(r => r.at), [dayAt(1, 10, 30)]);
 });
-await test('rappel : un calendrier laissé vide ne remplace pas le jour choisi', async () => {
+await test('« Autre jour… » : le calendrier dit le jour de la semaine avant de valider', async () => {
   const app = await startApp();
   await newTask(app);
   const [id] = remIds(app.html());
-  app.el('rd-' + id).value = '';
+  const long = n => new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).format(dayAt(n, 12));
+  await app.press('cal', '', id);
+  await app.press('cal-day', isoDay(20));
+  const title = long(20)[0].toUpperCase() + long(20).slice(1);
+  assert.ok(app.dlg().includes(`${title} à 9h00</h3>`), 'jour en toutes lettres dans la fenêtre');
+  await app.press('cal-time', '17:00');
+  assert.ok(app.dlg().includes(`${title} à 17h00</h3>`));
+  app.el('calT').value = '18:45';
+  await app.change('calT');
+  assert.ok(app.dlg().includes(`${title} à 18h45</h3>`));
+  assert.ok(!app.html().includes(long(20)), 'rien ne change dans la tâche avant de valider');
+  await app.press('cal-ok');
+  assert.equal(app.dlg(), '');
+  assert.ok(app.html().includes(`${long(20)} à 18h45`));
+  await app.press('save');
+  assert.deepEqual(savedTask(app).rem.map(r => r.at), [dayAt(20, 18, 45)]);
+});
+await test('« Autre jour… » : « Annuler » garde le jour d’avant ; changer de mois ne choisit rien', async () => {
+  const app = await startApp();
+  await newTask(app);
+  const [id] = remIds(app.html());
+  await app.press('cal', '', id);
+  const before = app.dlg();
+  await app.press('cal-move', '1');
+  assert.notEqual(app.dlg(), before);
+  await app.press('cal-move', '-1');
+  assert.equal(app.dlg(), before);
+  await app.press('cal-day', isoDay(20));
+  await app.press('close');
+  await app.press('save');
+  assert.deepEqual(savedTask(app).rem.map(r => r.at), [dayAt(1, 9)]);
+});
+await test('rappel : une horloge laissée vide ne remplace pas l’heure choisie', async () => {
+  const app = await startApp();
+  await newTask(app);
+  const [id] = remIds(app.html());
   app.el('rt-' + id).value = '';
   await app.press('save');
   assert.deepEqual(savedTask(app).rem.map(r => r.at), [dayAt(1, 9)]);
@@ -669,8 +700,17 @@ await test('répétée : l’écran dit que les réglages valent pour toute la s
   await app.press('home');
   await app.press('open', undefined, 'b');
   assert.ok(!app.html().includes('toute la série'));
-  await app.press('f-post');
-  assert.ok(!app.dlg().includes('cette fois'));
+  assert.ok(!app.html().includes('data-act="f-post"'), 'une tâche à une date se reporte avec « Jour » et « Heure »');
+});
+await test('écran d’une tâche existante : Supprimer et Fait dans la barre du bas, absente d’une nouvelle tâche', async () => {
+  const app = await startApp({ stored: recTask() });
+  await app.press('open', undefined, 'b');
+  const bar = app.html().split('class="abar"')[1];
+  assert.ok(bar.includes('data-act="f-del"') && bar.includes('data-act="f-done"'));
+  assert.ok(remIds(app.html()).length === 1 && app.html().includes('data-act="rem-day"'), 'jour et heure visibles dès l’ouverture');
+  await app.press('home');
+  await app.press('new');
+  assert.ok(!app.html().includes('class="abar"'));
 });
 // ---------- Journal des actions ----------
 await test('journal : « Fait » dans la liste puis « Annuler » sont enregistrés, avec le titre', async () => {

@@ -419,6 +419,16 @@
       return { date: iso(t), label, sub: fmt(t, { weekday: 'short', day: 'numeric' }) };
     });
   }
+  // Un mois du calendrier « Autre jour… » (mo : 0 = janvier) : son nom, le nombre de cases vides avant
+  // le 1er (semaines du lundi au dimanche) et ses jours. past : jour déjà passé, qu'on ne peut pas choisir.
+  function calendarMonth(y, mo, now) {
+    const first = new Date(y, mo, 1, 12), today = iso(now);
+    const days = Array.from({ length: new Date(y, mo + 1, 0).getDate() }, (_, i) => {
+      const d = new Date(y, mo, i + 1, 12), date = iso(d.getTime());
+      return { n: i + 1, date, label: fmt(d, { weekday: 'long', day: 'numeric', month: 'long' }), past: date < today, weekend: d.getDay() % 6 === 0 };
+    });
+    return { title: cap(fmt(first, { month: 'long', year: 'numeric' })), lead: (first.getDay() + 6) % 7, days };
+  }
   // Le rappel proposé d'office : demain à 9h.
   const defaultRem = now => ({ date: iso(at(now, 1, 12)), time: DEFAULT_TIME });
   // Résumé d'un rappel en toutes lettres : « jeudi 17 décembre à 17h00 ».
@@ -427,5 +437,5 @@
     return fmt(new Date(y, mo - 1, d, 12), { weekday: 'long', day: 'numeric', month: 'long' }) + ' à ' + timeLabel(time);
   }
 
-  root.MM = { FORMAT_VERSION, MIGRATIONS, migrate, H, D, WD, DEFAULT_TIME, pad, mid, iso, hm, at, matches, occAfter, anchorFor, recLabel, norm, status, overAt, nextAt, overdueAt, markDone, skipOccurrence, postpone, nid, desiredNotifications, syncPlan, deliveredToRemove, toNative, parseBackup, isValidData, readStored, backupObject, AUTO_DIR, AUTO_KEEP, autoBackupName, autoBackupList, autoBackupsToDelete, autoBackupDay, QUICK_TIMES, timeLabel, dayChoices, defaultRem, remSummary, JOURNAL_VERSION, JOURNAL_DAYS, JOURNAL_MAX, taskKind, editParts, editPrint, editChanges, noteLine, shortTitle, SWIPE_START, SWIPE_DONE, swipeKind, swipeDone, journalEntry, journalAdd, journalRead, journalStored, journalExport, backupJournal, journalMerge };
+  root.MM = { FORMAT_VERSION, MIGRATIONS, migrate, H, D, WD, DEFAULT_TIME, pad, mid, iso, hm, at, matches, occAfter, anchorFor, recLabel, norm, status, overAt, nextAt, overdueAt, markDone, skipOccurrence, postpone, nid, desiredNotifications, syncPlan, deliveredToRemove, toNative, parseBackup, isValidData, readStored, backupObject, AUTO_DIR, AUTO_KEEP, autoBackupName, autoBackupList, autoBackupsToDelete, autoBackupDay, QUICK_TIMES, timeLabel, dayChoices, calendarMonth, defaultRem, remSummary, JOURNAL_VERSION, JOURNAL_DAYS, JOURNAL_MAX, taskKind, editParts, editPrint, editChanges, noteLine, shortTitle, SWIPE_START, SWIPE_DONE, swipeKind, swipeDone, journalEntry, journalAdd, journalRead, journalStored, journalExport, backupJournal, journalMerge };
 })(typeof window !== 'undefined' ? window : globalThis);

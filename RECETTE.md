@@ -47,7 +47,7 @@ Les tâches de test commencent toutes par « Test » pour les reconnaître.
       Appuyer sur « Annuler » (dans les 5 secondes) : la tâche revient.
 - [ ] 3.5 La cocher à nouveau. Menu ⋮ › « Tâches faites » : elle y est.
       Appuyer sur « Rouvrir » : elle revient dans la liste principale.
-- [ ] 3.6 Ouvrir « Test retard 2 » › « Reporter » › « Dans 1 heure » :
+- [ ] 3.6 Dans la liste, sous « Test retard 2 » : « Autre… » › « Dans 1 heure » :
       elle passe dans « À venir », à l'heure prévue.
 - [ ] 3.7 Ouvrir « Test retard 2 » › « Supprimer » › confirmer :
       elle disparaît, avec « Annuler » proposé. Ne pas annuler.
@@ -109,7 +109,7 @@ Ceci vérifie l'import **et** efface toutes les tâches de test d'un coup.
 - [ ] 7.1 Appuyer sur le texte d'une notification (pas sur un bouton) ouvre la tâche concernée.
 - [ ] 7.2 Laisser une notification dans le volet, puis cocher la tâche depuis l'appli :
       la notification disparaît du volet.
-- [ ] 7.3 Reporter depuis l'appli à une date choisie (« Reporter » › « Ou choisir ») :
+- [ ] 7.3 Reporter depuis l'appli à une date choisie (dans la liste, « Autre… » › « Ou choisir ») :
       la tâche passe dans « À venir » à la date choisie.
 - [ ] 7.4 Les autres répétitions s'affichent correctement dans le résumé avant d'enregistrer :
       « Chaque semaine », « Toutes les X semaines », « Chaque mois, même date »,
@@ -211,9 +211,11 @@ automatiquement quand l'appli est réinstallée, ou sur un nouveau téléphone.
 - [ ] 16.3 Appuyer sur « 17h » puis sur un autre jour : le résumé change à chaque appui.
 - [ ] 16.4 « Autre heure… » ouvre l'horloge du téléphone ; choisir 10:30 :
       le bouton affiche « 10h30 » et le résumé « à 10h30 ».
-- [ ] 16.5 « Autre jour… » ouvre le calendrier ; choisir une date dans un mois et valider :
-      l'horloge s'ouvre aussitôt. Choisir 18:45 et valider : le bouton du jour affiche la date,
-      celui de l'heure « 18h45 », et le résumé dit les deux.
+- [ ] 16.5 « Autre jour… » ouvre un calendrier **au milieu de l'écran**. Passer au mois suivant avec la flèche,
+      toucher un jour : en haut de la fenêtre, le jour de la semaine et la date s'affichent en toutes lettres.
+      Les jours déjà passés sont grisés. « Autre heure… », choisir 18:45, puis « Choisir ce jour » :
+      le bouton du jour affiche la date, celui de l'heure « 18h45 », et le résumé dit les deux.
+      Rouvrir le calendrier, toucher un autre jour puis « Annuler » : rien n'a changé.
 - [ ] 16.6 « + Ajouter un autre rappel » : le premier rappel se replie en une ligne
       sur fond violet clair (« Rappel 1 : … · Modifier »), et un rappel 2 s'ouvre sur Demain 9h.
       Toucher la ligne du rappel 1 la rouvre, et le rappel 2 se replie.
@@ -223,6 +225,11 @@ automatiquement quand l'appli est réinstallée, ou sur un nouveau téléphone.
 - [ ] 16.9 « Ajouter une note » (sous le titre) : un appui ouvre le champ et le clavier. Écrire deux lignes,
       appuyer sur « Note » : elle se replie et montre la première ligne avec « … ». Enregistrer, rouvrir
       la tâche : la note est repliée, et complète quand on l'ouvre.
+- [ ] 16.10 Ouvrir une tâche à une date : « Jour » et « Heure » sont visibles tout de suite, et une barre fixe
+      en bas propose « Supprimer » et « ✓ Fait », au-dessus des boutons du téléphone. Changer le jour ›
+      « Enregistrer » : la tâche est reportée. Pour une tâche répétée, la barre a aussi « Reporter ».
+- [ ] 16.11 Sur une tâche existante, toucher le titre puis la note : avec le clavier ouvert, le champ
+      où l'on écrit reste visible (la barre du bas ne le cache pas).
 
 ### 17. Appui long sur une tâche
 
