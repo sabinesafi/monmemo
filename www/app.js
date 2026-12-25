@@ -266,7 +266,8 @@ function askDelete(t, src) {
   if (src === 'appui-long') return doDelete(t.id, src);
   st.dlg = { k: 'del', id: t.id }; return paint();
 }
-function openTask(t) { draft = toDraft(t); st.view = 'edit'; st.dlg = null; st.menu = false; render(); }
+// L'écran d'une tâche s'ouvre toujours en haut, même si la liste était défilée.
+function openTask(t) { draft = toDraft(t); st.view = 'edit'; st.dlg = null; st.menu = false; render(); scrollTo(0, 0); }
 
 // ---------- Écrans ----------
 function homeHtml() {
@@ -411,7 +412,14 @@ function dlgHtml() {
   const pt = g.k === 'post' && byId(g.id);
   if (g.k === 'post') c = `<h3>Reporter${pt && pt.rec ? ' cette fois' : ''}</h3>${pt && pt.rec ? `<p class="hint">Seulement le rappel ${dayWord(pt.next)}. Les suivants ne changent pas.</p>` : ''}<button class="btn" data-act="post" data-v="h">Dans 1 heure</button><button class="btn" data-act="post" data-v="d">Demain à la même heure</button>
     <p class="fl">Ou choisir</p><div class="rem" style="grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)"><input type="date" id="pD" value="${iso(at(now(), 1, 9))}" aria-label="Date"><input type="time" id="pT" value="09:00" aria-label="Heure"></div><button class="btn pri" data-act="post-c">Reporter à cette date</button>`;
-  if (g.k === 'del-rec') { const t = byId(g.id); if (t) c = `<h3>Supprimer cette tâche répétée ?</h3><p>${esc(MM.recLabel(t.rec))}</p><button class="btn pri" data-act="del-occ">Seulement celle ${dayWord(t.next)}</button><button class="btn" data-act="del-all">Toute la série</button><button class="btn" data-act="close">Annuler</button>`; }
+  // Tâche répétée : petite fenêtre au milieu de l'écran (choix de Sabine), trois boutons empilés.
+  if (g.k === 'del-rec') {
+    const t = byId(g.id);
+    if (!t) return '';
+    return `<div class="veil mid" data-act="veil"><div class="dlgc" role="dialog" aria-modal="true"><h3>Supprimer « ${esc(t.title)} » ?</h3>
+      <p>Tâche répétée : ${esc(MM.recLabel(t.rec).toLowerCase())}.<br>Prochain rappel : ${esc(when(t.next).toLowerCase())}.</p>
+      <div class="col"><button class="btn pri" data-act="del-occ">Seulement cette fois</button><button class="btn out" data-act="del-all">Toute la série</button><button class="btn" data-act="close">Annuler</button></div></div></div>`;
+  }
   if (g.k === 'del') c = `<h3>Supprimer cette tâche ?</h3><p>Ses rappels seront annulés.</p><button class="btn pri" data-act="del-ok">Supprimer</button><button class="btn" data-act="close">Annuler</button>`;
   if (g.k === 'import') c = `<h3>Importer cette sauvegarde ?</h3><p>${g.count} tâche${g.count > 1 ? 's' : ''}, exportée${g.count > 1 ? 's' : ''} ${esc(g.when)}. Elle remplacera toutes tes données actuelles.</p><button class="btn pri" data-act="import-ok">Remplacer mes données</button><button class="btn" data-act="close">Annuler</button>`;
   if (g.k === 'autos') c = `<h3>Restaurer une copie automatique</h3>
@@ -510,7 +518,7 @@ document.addEventListener('click', e => {
   if (a === 'veil' && e.target !== b) return;
   switch (a) {
     case 'menu': st.menu = !st.menu; return paint();
-    case 'new': draft = toDraft(null); st.view = 'edit'; render(); document.getElementById('fTitle').focus(); return;
+    case 'new': draft = toDraft(null); st.view = 'edit'; render(); scrollTo(0, 0); document.getElementById('fTitle').focus(); return;
     case 'open': return t && openTask(t);
     case 'check': return t && doDone(t, 'liste');
     case 'home': st.view = 'home'; return render();

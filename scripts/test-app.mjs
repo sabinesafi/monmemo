@@ -17,7 +17,7 @@ const tick = () => new Promise(r => setTimeout(r, 20));
 // journal : texte enregistré sous la clé « monmemo-journal ».
 // slowFirstJournalWrite : la première écriture du journal met plus de temps que les suivantes.
 async function startApp({ stored = null, getFails = false, pending = [], delivered = [], fail = {}, format = null, docs = {}, locked = [], journal = null, slowFirstJournalWrite = false } = {}) {
-  const log = { set: [], cancel: [], schedule: [], removed: [] };
+  const log = { set: [], cancel: [], schedule: [], removed: [], scroll: [] };
   const store = new Map(stored == null ? [] : [['monmemo', stored]]);
   if (journal != null) store.set('monmemo-journal', journal);
   const notifListeners = {};
@@ -56,6 +56,7 @@ async function startApp({ stored = null, getFails = false, pending = [], deliver
     Math, Date, Intl, String, Number, Array, Object, JSON, Set, Map, Promise, Error, RegExp,
     console: { log() {}, warn() {}, error() {} },
     setTimeout: (fn, ms) => timers.push({ fn, ms }), clearTimeout: id => { if (timers[id - 1]) timers[id - 1].cleared = true; }, setInterval: () => 0,
+    scrollTo: (x, y) => log.scroll.push(y),
     Capacitor: { isNativePlatform: () => true },
     capacitorPreferences: { Preferences },
     capacitorLocalNotifications: { LocalNotifications },
@@ -562,7 +563,9 @@ await test('répétée, appui long : « Supprimer » demande cette occurrence ou
   const app = await startApp({ stored: recTask() });
   await app.press('row-del', undefined, 'r');
   assert.ok(app.dlg().includes('data-act="del-occ"') && app.dlg().includes('data-act="del-all"') && app.dlg().includes('data-act="close"'));
-  assert.ok(app.dlg().includes('Seulement celle'));
+  assert.ok(app.dlg().includes('Seulement cette fois') && app.dlg().includes('Supprimer « Tâche répétée » ?'));
+  assert.ok(app.dlg().includes('class="veil mid"') && app.dlg().includes('class="dlgc"'), 'petite fenêtre au milieu de l’écran');
+  assert.ok(app.dlg().includes('Tâche répétée : tous les jours à 23h59.') && app.dlg().includes('Prochain rappel :'));
   await app.press('close');
   assert.deepEqual(stored(app).map(t => t.id), ['r', 'b'], 'Annuler ne supprime rien');
 });
@@ -589,6 +592,14 @@ await test('répétée : « Toute la série » supprime la tâche', async () => 
   await app.press('del-all');
   assert.deepEqual(stored(app).map(t => t.id), ['b']);
   assert.deepEqual(app.journalEntries().map(e => e.a + '/' + e.src), ['supprimer/ecran-tache']);
+});
+await test('l’écran d’une tâche s’ouvre en haut, même si la liste était défilée', async () => {
+  const app = await startApp({ stored: recTask() });
+  await app.press('open', undefined, 'r');
+  assert.deepEqual(app.log.scroll, [0]);
+  await app.press('home');
+  await app.press('new');
+  assert.deepEqual(app.log.scroll, [0, 0]);
 });
 await test('non répétée : « Supprimer » ne propose pas de choix d’occurrence', async () => {
   const app = await startApp({ stored: recTask() });

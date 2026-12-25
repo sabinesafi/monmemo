@@ -258,20 +258,24 @@ Le journal n'affiche rien dans l'appli : on le vérifie en l'exportant.
 
 Créer une tâche « Test série » répétée tous les jours, à une heure qui n'est pas encore passée aujourd'hui.
 
-- [ ] 19.1 Appui long sur « Test série » › « Supprimer » : une fenêtre propose
-      « Seulement celle d'aujourd'hui … », « Toute la série » et « Annuler ». « Annuler » ne change rien.
-- [ ] 19.2 Appui long › « Supprimer » › « Seulement celle d'aujourd'hui … » : la tâche reste dans la liste,
+- [ ] 19.1 Appui long sur « Test série » › « Supprimer » : une petite fenêtre s'ouvre **au milieu de l'écran**,
+      avec le titre de la tâche, sa fréquence et son prochain rappel, puis trois boutons l'un sous l'autre :
+      « Seulement cette fois », « Toute la série » et « Annuler ». « Annuler » ne change rien.
+- [ ] 19.2 Appui long › « Supprimer » › « Seulement cette fois » : la tâche reste dans la liste,
       son prochain rappel est demain à la même heure, et le message en bas dit
       « Occurrence supprimée. Prochain rappel : demain … ». Elle n'apparaît pas dans « Tâches faites ».
       « Annuler » remet le rappel d'aujourd'hui.
 - [ ] 19.3 Ouvrir « Test série » : sous la fréquence, une phrase dit que les réglages valent pour toute la série.
-      « Reporter » s'appelle « Reporter cette fois » dans la fenêtre, et précise que les suivants ne changent pas.
+      Toucher « Reporter » : en haut de la fenêtre qui s'ouvre, le titre est « Reporter cette fois », avec une phrase
+      qui dit que seul ce rappel bouge et que les suivants ne changent pas.
 - [ ] 19.4 Ouvrir « Test série » › « Supprimer » : la même fenêtre qu'en 19.1. « Toute la série » supprime la tâche,
       avec « Tâche supprimée. Annuler ».
 - [ ] 19.5 Pour une tâche non répétée, « Supprimer » fonctionne comme avant (17.4, et la fenêtre
       « Supprimer cette tâche ? » depuis l'écran de la tâche).
 - [ ] 19.6 Menu ⋮ › « Exporter le journal » : une ligne « sauter » donne l'occurrence supprimée
       (« occurrence ») et le rappel suivant (« vers »).
+- [ ] 19.7 Dans une liste assez longue pour défiler, descendre tout en bas et ouvrir la dernière tâche :
+      l'écran de la tâche s'ouvre **en haut** (on voit « ← Tâche » et le titre). Même chose avec le bouton +.
 
 ### 20. Liste des tâches : « En attente », note, report, balayage
 
