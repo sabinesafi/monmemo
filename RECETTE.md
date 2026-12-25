@@ -297,7 +297,7 @@ Créer « Test attente » avec un rappel **déjà passé** aujourd'hui, et une n
       « Autre… » ouvre la fenêtre « Reporter » ; choisir une date la reporte.
 - [ ] 20.6 Balayer une tâche « Test » vers la droite en commençant sur son texte (pas au bord de l'écran) :
       la ligne suit le doigt et découvre « ✓ Fait » sur fond bleu-violet. Lâcher après la moitié de l'écran :
-      la ligne finit de glisser et « ✓ Fait » reste affiché environ une seconde, puis la tâche disparaît,
+      la ligne finit de glisser et « ✓ Fait » reste affiché environ une demi-seconde, puis la tâche disparaît,
       avec « Fait : … Annuler ». « Annuler » la remet. La tâche ne s'ouvre pas.
 - [ ] 20.7 Balayer seulement un petit peu puis lâcher : la ligne revient à sa place, rien n'est fait.
 - [ ] 20.8 Faire défiler la liste de haut en bas avec le doigt posé sur des tâches : rien n'est coché,
@@ -311,6 +311,8 @@ Créer « Test attente » avec un rappel **déjà passé** aujourd'hui, et une n
 - [ ] 20.12 En haut de la liste, « MonMémo » et le ⋮ sont **sous** la barre de l'heure et de la batterie,
       pas dessous. En faisant défiler, rien ne passe sous l'heure. En bas de la liste, la dernière tâche
       n'est pas cachée par la barre de navigation du téléphone. Même chose sur l'écran d'une tâche.
+      Les boutons de navigation sont sur un fond uni : le texte des tâches ne se mélange pas avec eux.
+      Faire défiler l'écran d'une tâche, puis « Tâches faites » : l'en-tête « ← » reste entier sous l'heure.
 - [ ] 20.13 Supprimer une tâche (appui long ou écran de la tâche) : le message en bas dit
       « Supprimée : » suivi du titre (coupé par « … » s'il est long).
 - [ ] 20.14 Ouvrir une tâche « Test », changer seulement l'heure de son rappel › Enregistrer.

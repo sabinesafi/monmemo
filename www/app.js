@@ -597,7 +597,7 @@ document.addEventListener('change', e => {
 //   (MM.swipeDone), la tâche est faite. Un geste surtout vertical reste un défilement (MM.swipeKind).
 // Les boutons de la ligne (case ronde, « Supprimer », boutons de report) ne lancent aucun geste.
 const LONG_PRESS = 500, MOVE_TOLERANCE = 10; // ms ; pixels (au-delà, c'est un défilement ou un balayage)
-const SWIPE_HOLD = 1000; // ms : temps pendant lequel « ✓ Fait » reste visible après le lâcher
+const SWIPE_HOLD = 500; // ms : temps pendant lequel « ✓ Fait » reste visible après le lâcher
 let pressTimer = null, pressStart = null, swallowClick = false, swipe = null;
 const cancelPress = () => { clearTimeout(pressTimer); pressTimer = null; };
 // Remet la ligne balayée à sa place (glissement animé par la transition CSS).

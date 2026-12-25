@@ -510,7 +510,7 @@ await test('balayage vers la droite au-delà de 40 % : la tâche est faite, « A
   await app.press('open', undefined, 'a'); // le « clic » qui suit le relâchement n'ouvre pas la tâche
   assert.equal(app.rowOf('a').firstElementChild.style.transform, 'translateX(100%)', 'la ligne finit de glisser');
   assert.ok(!app.store.has('monmemo-journal'), '« ✓ Fait » reste visible un moment avant que la tâche soit faite');
-  app.runTimer(1000);
+  app.runTimer(500);
   for (let i = 0; i < 5; i++) await tick();
   assert.equal(stored(app).find(t => t.id === 'a').done, true);
   assert.ok(app.html().includes('Fait : Tâche a') && app.html().includes('data-act="undo"'));
@@ -745,6 +745,14 @@ await test('page : les marges des barres du téléphone passent par --st et --sb
   const css = src('index.html').replace(/\/\*[\s\S]*?\*\//g, '').replace(/:root\{--st:[^}]*\}/, '');
   assert.ok(/--st:max\(env\(safe-area-inset-top,0px\),var\(--safe-area-inset-top,0px\)\)/.test(src('index.html')));
   assert.ok(!/env\(safe-area-inset/.test(css), 'env(safe-area-inset-…) utilisé directement');
+});
+await test('page : l’en-tête figé et le texte qui défile restent hors des barres du téléphone', async () => {
+  // Bugs : l'en-tête « ← Tâche » se figeait à 0, à moitié caché sous la bande de l'heure ;
+  // les tâches défilaient derrière les boutons de navigation, sans fond.
+  const css = src('index.html');
+  assert.ok(/\.bar\{[^}]*position:sticky;top:var\(--st\)/.test(css), 'en-tête figé sous la barre de l’heure');
+  assert.ok(/body::before\{[^}]*top:0;[^}]*height:var\(--st\);background:var\(--bg\)/.test(css), 'bande opaque en haut');
+  assert.ok(/body::after\{[^}]*bottom:0;[^}]*height:var\(--sb\);background:var\(--bg\)/.test(css), 'bande opaque en bas');
 });
 
 console.log(`\n${n} tests réussis`);

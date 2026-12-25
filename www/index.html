@@ -16,8 +16,10 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Roboto,system-
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:3px solid var(--pri);outline-offset:2px}
-/* Bande opaque sous l'heure et la batterie : rien ne défile dessous. */
+/* Bandes opaques derrière les barres du téléphone (heure en haut, boutons de navigation en bas) :
+   le texte qui défile ne se mélange pas avec elles. */
 body::before{content:'';position:fixed;top:0;left:0;right:0;height:var(--st);background:var(--bg);z-index:8}
+body::after{content:'';position:fixed;bottom:0;left:0;right:0;height:var(--sb);background:var(--bg);z-index:8}
 .app{max-width:560px;margin:0 auto;min-height:100%;position:relative;padding-top:var(--st);padding-bottom:calc(110px + var(--sb))}
 .top{display:flex;justify-content:space-between;align-items:flex-start;padding:20px 16px 4px}
 h1{font-size:36px;line-height:1.05;letter-spacing:-.02em;margin:0;font-weight:800}
@@ -54,7 +56,7 @@ ul{list-style:none;margin:0;padding:0}
 .hello{margin:40px 24px;text-align:center;color:var(--mu)}
 .hello b{display:block;color:var(--ink);font-size:20px;margin-bottom:6px}
 .fab{position:fixed;bottom:calc(24px + var(--sb));right:max(16px,calc(50vw - 264px));width:64px;height:64px;border-radius:20px;border:0;background:var(--pri);color:var(--on);font-size:34px;box-shadow:0 6px 18px rgb(0 0 0/.22);z-index:5}
-.bar{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:4}
+.bar{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line);position:sticky;top:var(--st);background:var(--bg);z-index:4}
 .bar h2{flex:1;font-size:20px;margin:0}
 .btn{border:1px solid var(--line);background:var(--bg);border-radius:99px;padding:8px 16px;min-height:44px;font-weight:600}
 .btn.pri{background:var(--pri);border-color:var(--pri);color:var(--on)}
