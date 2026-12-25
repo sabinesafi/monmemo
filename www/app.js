@@ -246,7 +246,7 @@ function doPostpone(t, mode, custom, which, src) {
 function doDelete(id, src) {
   const t = byId(id), e = t && entry('supprimer', t, src);
   if (e) logAction(e);
-  snap(e); st.armed = null; data.tasks = data.tasks.filter(x => x.id !== id); toast('Tâche supprimée.', true); commit();
+  snap(e); st.armed = null; data.tasks = data.tasks.filter(x => x.id !== id); toast(t ? 'Supprimée : ' + MM.shortTitle(t.title) : 'Tâche supprimée.', true); commit();
 }
 // Tâche répétée : supprime seulement l'occurrence en cours, la série continue.
 function doSkip(t, src) {
@@ -384,7 +384,7 @@ function save() {
   const isNew = !d.id;
   const t = isNew ? { id: uid(), list: 'ma-liste', title: '', note: '', done: false, created: now(), rem: [], rec: null, base: null, next: null } : byId(d.id);
   if (!t) { st.view = 'home'; render(); return; }
-  const before = MM.editPrint(t);
+  const before = MM.editParts(t);
   t.title = d.title.trim(); t.note = d.note.trim();
   if (d.mode === 'rec') {
     const nr = { ...d.rec };
@@ -399,7 +399,9 @@ function save() {
   if (isNew) data.tasks.push(t);
   MM.norm(t, now()); // calcule le prochain rappel d'une tâche répétée, noté dans le journal
   // Avant commit : la copie automatique contient la ligne. « Enregistrer » sans rien changer n'écrit rien.
-  if (isNew || MM.editPrint(t) !== before) logAction(entry(isNew ? 'creer' : 'modifier', t, 'ecran-tache'));
+  const chg = isNew ? [] : MM.editChanges(before, MM.editParts(t));
+  if (isNew) logAction(entry('creer', t, 'ecran-tache'));
+  else if (chg.length) { const e = entry('modifier', t, 'ecran-tache'); e.chg = chg; logAction(e); }
   st.view = 'home';
   toast(isNew ? 'Tâche créée.' : 'Tâche enregistrée.');
   commit();
@@ -595,6 +597,7 @@ document.addEventListener('change', e => {
 //   (MM.swipeDone), la tâche est faite. Un geste surtout vertical reste un défilement (MM.swipeKind).
 // Les boutons de la ligne (case ronde, « Supprimer », boutons de report) ne lancent aucun geste.
 const LONG_PRESS = 500, MOVE_TOLERANCE = 10; // ms ; pixels (au-delà, c'est un défilement ou un balayage)
+const SWIPE_HOLD = 1000; // ms : temps pendant lequel « ✓ Fait » reste visible après le lâcher
 let pressTimer = null, pressStart = null, swallowClick = false, swipe = null;
 const cancelPress = () => { clearTimeout(pressTimer); pressTimer = null; };
 // Remet la ligne balayée à sa place (glissement animé par la transition CSS).
@@ -628,8 +631,12 @@ document.addEventListener('pointerup', () => {
   if (!swipe || !swipe.on) { swipe = null; return; }
   swallowClick = true; // le relâchement d'un balayage n'ouvre pas la tâche
   const t = byId(swipe.id), done = MM.swipeDone(swipe.dx, swipe.li.offsetWidth);
-  dropSwipe();
-  if (done && t && !t.done) doDone(t, 'balayage');
+  if (!done || !t || t.done) return dropSwipe();
+  // La ligne finit de glisser et « ✓ Fait » reste affiché un moment, puis la tâche quitte la liste.
+  const el = swipe.el; swipe = null;
+  el.style.transition = 'transform .3s';
+  el.style.transform = 'translateX(100%)';
+  setTimeout(() => { const x = byId(t.id); if (x && !x.done) doDone(x, 'balayage'); }, SWIPE_HOLD);
 });
 document.addEventListener('pointercancel', () => { cancelPress(); dropSwipe(); swallowClick = false; });
 document.addEventListener('contextmenu', e => { if (e.target.closest('[data-lp]')) e.preventDefault(); });

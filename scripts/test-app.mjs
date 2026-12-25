@@ -427,7 +427,7 @@ await test('appui long : « Supprimer » supprime sans confirmation, « Annuler 
   await app.press('row-del', undefined, 'a');
   assert.equal(app.dlg(), '', 'pas de fenêtre de confirmation');
   assert.deepEqual(JSON.parse(app.store.get('monmemo')).tasks.map(t => t.id), ['b']);
-  assert.ok(app.html().includes('Tâche supprimée.') && app.html().includes('data-act="undo"'));
+  assert.ok(app.html().includes('Supprimée : Tâche a') && app.html().includes('data-act="undo"'), 'le message reprend le titre');
   await app.press('undo');
   assert.deepEqual(JSON.parse(app.store.get('monmemo')).tasks.map(t => t.id), ['a', 'b']);
 });
@@ -462,7 +462,7 @@ await test('liste : la section des tâches en retard s’appelle « En attente �
 });
 await test('liste : la première ligne de la note s’affiche au lieu du mot « Note »', async () => {
   const app = await startApp({ stored: lateTask({ note: 'Apporter le <dossier>\nseconde ligne' }) });
-  assert.ok(app.html().includes('<span class="nt">Apporter le &lt;dossier&gt;</span>'));
+  assert.ok(app.html().includes('<span class="nt">Apporter le &lt;dossier&gt; …</span>'));
   assert.ok(!app.html().includes('seconde ligne') && !app.html().includes('<span>Note</span>'));
 });
 await test('liste : boutons de report seulement sous les tâches en attente', async () => {
@@ -508,6 +508,10 @@ await test('balayage vers la droite au-delà de 40 % : la tâche est faite, « A
   app.pointer('pointermove', 'a', 200, 104);
   app.pointer('pointerup', 'a', 200, 104);
   await app.press('open', undefined, 'a'); // le « clic » qui suit le relâchement n'ouvre pas la tâche
+  assert.equal(app.rowOf('a').firstElementChild.style.transform, 'translateX(100%)', 'la ligne finit de glisser');
+  assert.ok(!app.store.has('monmemo-journal'), '« ✓ Fait » reste visible un moment avant que la tâche soit faite');
+  app.runTimer(1000);
+  for (let i = 0; i < 5; i++) await tick();
   assert.equal(stored(app).find(t => t.id === 'a').done, true);
   assert.ok(app.html().includes('Fait : Tâche a') && app.html().includes('data-act="undo"'));
   assert.ok(!app.html().includes('id="fTitle"'), 'la tâche ne s’est pas ouverte');
@@ -675,6 +679,7 @@ await test('journal : écran de la tâche (modifier, reporter, fait) et « Rouvr
   await app.press('reopen', undefined, 'b');
   assert.deepEqual(app.journalEntries().map(e => e.a + '/' + e.src), ['modifier/ecran-tache', 'demain/ecran-tache', 'fait/ecran-tache', 'rouvrir/faites']);
   assert.equal(app.journalEntries()[0].title, 'Tâche a renommée', 'le titre au moment de l’action');
+  assert.deepEqual([...app.journalEntries()[0].chg], ['titre'], 'ce qui a changé');
   assert.equal(JSON.parse(app.store.get('monmemo')).tasks.find(t => t.id === 'b').done, false);
 });
 await test('journal : la copie automatique contient le journal, y compris la création qui vient d’être faite', async () => {
@@ -733,6 +738,13 @@ await test('journal d’une version plus récente : il n’est jamais réécrit'
   await app.press('check', undefined, 'a');
   assert.equal(app.store.get('monmemo-journal'), futur);
   assert.equal(JSON.parse(app.store.get('monmemo')).tasks.find(t => t.id === 'a').done, true, 'l’action elle-même est faite');
+});
+
+await test('page : les marges des barres du téléphone passent par --st et --sb, jamais par env() seul', async () => {
+  // Bug : sur le téléphone, env(safe-area-inset-top) restait à 0 et le titre passait sous l'heure.
+  const css = src('index.html').replace(/\/\*[\s\S]*?\*\//g, '').replace(/:root\{--st:[^}]*\}/, '');
+  assert.ok(/--st:max\(env\(safe-area-inset-top,0px\),var\(--safe-area-inset-top,0px\)\)/.test(src('index.html')));
+  assert.ok(!/env\(safe-area-inset/.test(css), 'env(safe-area-inset-…) utilisé directement');
 });
 
 console.log(`\n${n} tests réussis`);

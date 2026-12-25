@@ -229,7 +229,7 @@ automatiquement quand l'appli est réinstallée, ou sur un nouveau téléphone.
       Le bouton retour du téléphone le fait aussi disparaître.
 - [ ] 17.3 Faire défiler la liste en posant le doigt sur une tâche : aucun bouton n'apparaît.
 - [ ] 17.4 Appui long puis « Supprimer » : la tâche disparaît tout de suite, sans fenêtre de confirmation,
-      avec « Tâche supprimée. Annuler ». « Annuler » la remet.
+      avec « Supprimée : (titre de la tâche) Annuler ». « Annuler » la remet.
       (Pour une tâche répétée, une fenêtre demande d'abord : voir 19.)
 
 ### 18. Journal des actions
@@ -269,7 +269,7 @@ Créer une tâche « Test série » répétée tous les jours, à une heure qui 
       Toucher « Reporter » : en haut de la fenêtre qui s'ouvre, le titre est « Reporter cette fois », avec une phrase
       qui dit que seul ce rappel bouge et que les suivants ne changent pas.
 - [ ] 19.4 Ouvrir « Test série » › « Supprimer » : la même fenêtre qu'en 19.1. « Toute la série » supprime la tâche,
-      avec « Tâche supprimée. Annuler ».
+      avec « Supprimée : (titre de la tâche) Annuler ».
 - [ ] 19.5 Pour une tâche non répétée, « Supprimer » fonctionne comme avant (17.4, et la fenêtre
       « Supprimer cette tâche ? » depuis l'écran de la tâche).
 - [ ] 19.6 Menu ⋮ › « Exporter le journal » : une ligne « sauter » donne l'occurrence supprimée
@@ -288,6 +288,7 @@ Créer « Test attente » avec un rappel **déjà passé** aujourd'hui, et une n
       Quand elle est vide, elle dit « Rien en attente. ».
 - [ ] 20.2 Sous « Test attente », la première ligne de la note s'affiche en petit, coupée par « … »
       au bord de l'écran. La deuxième ligne n'apparaît pas. Le mot « Note » n'apparaît plus.
+      Avec une note de deux lignes **courtes**, la première ligne se termine aussi par « … ».
 - [ ] 20.3 Sous « Test attente », trois boutons : « +1h », « Demain », « Autre… ».
       Les tâches des autres sections n'en ont pas.
 - [ ] 20.4 « +1h » : la tâche passe dans « À venir », une heure plus tard, avec
@@ -296,7 +297,8 @@ Créer « Test attente » avec un rappel **déjà passé** aujourd'hui, et une n
       « Autre… » ouvre la fenêtre « Reporter » ; choisir une date la reporte.
 - [ ] 20.6 Balayer une tâche « Test » vers la droite en commençant sur son texte (pas au bord de l'écran) :
       la ligne suit le doigt et découvre « ✓ Fait » sur fond bleu-violet. Lâcher après la moitié de l'écran :
-      la tâche est faite, avec « Fait : … Annuler ». « Annuler » la remet. La tâche ne s'ouvre pas.
+      la ligne finit de glisser et « ✓ Fait » reste affiché environ une seconde, puis la tâche disparaît,
+      avec « Fait : … Annuler ». « Annuler » la remet. La tâche ne s'ouvre pas.
 - [ ] 20.7 Balayer seulement un petit peu puis lâcher : la ligne revient à sa place, rien n'est fait.
 - [ ] 20.8 Faire défiler la liste de haut en bas avec le doigt posé sur des tâches : rien n'est coché,
       la liste défile normalement. Balayer vers la gauche ne fait rien.
@@ -306,3 +308,10 @@ Créer « Test attente » avec un rappel **déjà passé** aujourd'hui, et une n
       (l'appli passe en arrière-plan) et la tâche n'est pas cochée. Noter si ça arrive souvent par erreur.
 - [ ] 20.11 Menu ⋮ › « Exporter le journal » : les reports de 20.4 et 20.5 sont notés avec « liste »,
       et le balayage de 20.6 avec « balayage ».
+- [ ] 20.12 En haut de la liste, « MonMémo » et le ⋮ sont **sous** la barre de l'heure et de la batterie,
+      pas dessous. En faisant défiler, rien ne passe sous l'heure. En bas de la liste, la dernière tâche
+      n'est pas cachée par la barre de navigation du téléphone. Même chose sur l'écran d'une tâche.
+- [ ] 20.13 Supprimer une tâche (appui long ou écran de la tâche) : le message en bas dit
+      « Supprimée : » suivi du titre (coupé par « … » s'il est long).
+- [ ] 20.14 Ouvrir une tâche « Test », changer seulement l'heure de son rappel › Enregistrer.
+      Menu ⋮ › « Exporter le journal » : la ligne « modifier » porte « chg » avec « heure » (sans les heures elles-mêmes).

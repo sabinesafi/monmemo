@@ -290,7 +290,17 @@
   const journalTrim = (entries, now) => entries.filter(x => x.at > now - JOURNAL_DAYS * D).slice(-JOURNAL_MAX);
   // ---------- Liste des tâches ----------
   // Première ligne non vide de la note, affichée en petit sous le titre ('' si pas de note).
-  const noteLine = note => (String(note || '').split('\n').map(l => l.trim()).find(Boolean) || '');
+  // « … » à la fin s'il y a d'autres lignes (quand la ligne est trop longue, l'écran la coupe aussi par « … »).
+  function noteLine(note) {
+    const lines = String(note || '').split('\n').map(l => l.trim()).filter(Boolean);
+    if (!lines.length) return '';
+    return lines.length > 1 ? lines[0] + ' …' : lines[0];
+  }
+  // Titre raccourci pour le message en bas de l'écran (« Supprimée : … ») : max caractères au plus.
+  function shortTitle(title, max = 40) {
+    const t = String(title || '').trim();
+    return t.length > max ? t.slice(0, max - 1).trimEnd() + '…' : t;
+  }
   // Balayage d'une ligne : le geste n'est reconnu qu'au-delà de SWIPE_START pixels, et
   // seulement s'il est franchement horizontal (sinon c'est un défilement de la liste).
   const SWIPE_START = 10, SWIPE_DONE = 0.4; // pixels ; part de la largeur de la ligne
@@ -307,7 +317,7 @@
   // Une ligne du journal, à calculer AVANT de modifier la tâche.
   // a : action ('fait', 'plus1h', 'demain', 'reporter', 'supprimer', 'sauter' = supprimer
   // seulement l'occurrence en cours d'une tâche répétée, 'creer', 'modifier', 'rouvrir',
-  // 'ouvrir', 'annuler'). src : d'où vient l'action ('notification', 'liste' = case ronde ou
+  // 'ouvrir', 'annuler' ; 'modifier' porte chg = ce qui a changé, voir editChanges). src : d'où vient l'action ('notification', 'liste' = case ronde ou
   // boutons de report d'une tâche en attente, 'balayage' = tâche balayée vers la droite,
   // 'ecran-tache', 'appui-long', 'faites', 'message' = bouton « Annuler » du message en bas
   // de l'écran). which : heure du rappel visé (action depuis une notification).
@@ -329,7 +339,33 @@
   }
   // Ce qu'une modification peut changer à une tâche (titre, note, rappels) : la ligne
   // « modifier » n'est écrite que si cette empreinte a changé.
-  const editPrint = t => JSON.stringify([t.title, t.note || '', (t.rem || []).map(r => r.at), t.rec || null]);
+  const editParts = t => ({ title: t.title, note: t.note || '', rem: (t.rem || []).map(r => ({ id: r.id, at: r.at })), rec: t.rec ? { ...t.rec } : null });
+  const editPrint = t => { const p = editParts(t); return JSON.stringify([p.title, p.note, p.rem.map(r => r.at), p.rec]); };
+  // Ce qui a changé entre deux empreintes de editParts, pour la ligne « modifier » (champ chg) :
+  // 'titre', 'note', 'date', 'heure' (d'un rappel, ou de la tâche répétée), 'frequence' (tâche répétée),
+  // 'nb-rappels' (rappel ajouté ou retiré), 'type-rappel' (aucun / à une date / répétée).
+  // Seulement la nature du changement, jamais les valeurs (choix de Sabine).
+  function editChanges(a, b) {
+    const out = [], add = k => { if (!out.includes(k)) out.push(k); };
+    if (a.title !== b.title) add('titre');
+    if (a.note !== b.note) add('note');
+    const kind = p => p.rec ? 'repete' : p.rem.length ? 'unique' : 'aucun';
+    if (kind(a) !== kind(b)) add('type-rappel');
+    else if (a.rec) {
+      if (a.rec.time !== b.rec.time) add('heure');
+      const rule = r => JSON.stringify({ ...r, time: null });
+      if (rule(a.rec) !== rule(b.rec)) add('frequence');
+    } else {
+      for (const r of a.rem) {
+        const x = b.rem.find(y => y.id === r.id);
+        if (!x) continue;
+        if (iso(r.at) !== iso(x.at)) add('date');
+        if (hm(r.at) !== hm(x.at)) add('heure');
+      }
+      if (a.rem.some(r => !b.rem.some(y => y.id === r.id)) || b.rem.some(r => !a.rem.some(y => y.id === r.id))) add('nb-rappels');
+    }
+    return out;
+  }
   // Ajoute une ligne et efface celles de plus de JOURNAL_DAYS jours.
   function journalAdd(entries, e, now) {
     return journalTrim([...entries, e], now);
@@ -391,5 +427,5 @@
     return fmt(new Date(y, mo - 1, d, 12), { weekday: 'long', day: 'numeric', month: 'long' }) + ' à ' + timeLabel(time);
   }
 
-  root.MM = { FORMAT_VERSION, MIGRATIONS, migrate, H, D, WD, DEFAULT_TIME, pad, mid, iso, hm, at, matches, occAfter, anchorFor, recLabel, norm, status, overAt, nextAt, overdueAt, markDone, skipOccurrence, postpone, nid, desiredNotifications, syncPlan, deliveredToRemove, toNative, parseBackup, isValidData, readStored, backupObject, AUTO_DIR, AUTO_KEEP, autoBackupName, autoBackupList, autoBackupsToDelete, autoBackupDay, QUICK_TIMES, timeLabel, dayChoices, defaultRem, remSummary, JOURNAL_VERSION, JOURNAL_DAYS, JOURNAL_MAX, taskKind, editPrint, noteLine, SWIPE_START, SWIPE_DONE, swipeKind, swipeDone, journalEntry, journalAdd, journalRead, journalStored, journalExport, backupJournal, journalMerge };
+  root.MM = { FORMAT_VERSION, MIGRATIONS, migrate, H, D, WD, DEFAULT_TIME, pad, mid, iso, hm, at, matches, occAfter, anchorFor, recLabel, norm, status, overAt, nextAt, overdueAt, markDone, skipOccurrence, postpone, nid, desiredNotifications, syncPlan, deliveredToRemove, toNative, parseBackup, isValidData, readStored, backupObject, AUTO_DIR, AUTO_KEEP, autoBackupName, autoBackupList, autoBackupsToDelete, autoBackupDay, QUICK_TIMES, timeLabel, dayChoices, defaultRem, remSummary, JOURNAL_VERSION, JOURNAL_DAYS, JOURNAL_MAX, taskKind, editParts, editPrint, editChanges, noteLine, shortTitle, SWIPE_START, SWIPE_DONE, swipeKind, swipeDone, journalEntry, journalAdd, journalRead, journalStored, journalExport, backupJournal, journalMerge };
 })(typeof window !== 'undefined' ? window : globalThis);
