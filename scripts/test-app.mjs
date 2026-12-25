@@ -326,7 +326,8 @@ await test('copie automatique après réinstallation : fichier du jour verrouill
 // ---------- Création d'un rappel : boutons des jours et des heures ----------
 const dayAt = (days, h, m = 0) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + days); d.setHours(h, m, 0, 0); return d.getTime(); };
 const isoDay = days => { const d = new Date(dayAt(days, 12)); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-const remIds = html => [...html.matchAll(/data-act="del-rem" data-id="(\w+)"/g)].map(m => m[1]);
+const twoTasks = () => JSON.stringify({ version: 1, tasks: ['a', 'b'].map(id => ({ id, title: 'Tâche ' + id, done: false, rem: [{ id: 'r' + id, at: Date.now() + 864e5 }], rec: null })) });
+const remIds = html => [...new Set([...html.matchAll(/data-act="(?:open-rem|rem-day)" data-id="(\w+)"/g)].map(m => m[1]))];
 const savedTask = app => JSON.parse(app.store.get('monmemo')).tasks.at(-1);
 async function newTask(app, title = 'Test') { await app.press('new'); app.el('fTitle').value = title; }
 
@@ -388,15 +389,32 @@ await test('« + Ajouter un autre rappel » : le premier se replie, le nouveau p
   await app.press('save');
   assert.deepEqual(savedTask(app).rem.map(r => r.at), [dayAt(1, 17), dayAt(1, 9)]);
 });
-await test('rappel : « × » retire le rappel, « À une date » en remet un à demain 9h', async () => {
+await test('rappel : « × » retire un rappel, mais jamais le dernier', async () => {
   const app = await startApp();
   await newTask(app);
-  await app.press('del-rem', undefined, remIds(app.html())[0]);
-  assert.deepEqual(remIds(app.html()), []);
-  assert.ok(app.html().includes('+ Ajouter un rappel'));
-  await app.press('mode', 'none');
-  await app.press('mode', 'rem');
-  assert.equal(remIds(app.html()).length, 1);
+  assert.ok(!app.html().includes('data-act="del-rem"'), 'un seul rappel : pas de ×');
+  await app.press('add-rem');
+  const ids = remIds(app.html());
+  await app.press('del-rem', undefined, ids[0]);
+  assert.deepEqual(remIds(app.html()), [ids[1]]);
+  assert.ok(!app.html().includes('data-act="del-rem"'));
+});
+await test('tâche sans rappel : ni bouton « Aucun », ni section « Sans rappel »', async () => {
+  const app = await startApp({ stored: twoTasks() });
+  assert.ok(!app.html().includes('Sans rappel'));
+  await app.press('new');
+  assert.ok(!app.html().includes('Aucun'));
+});
+await test('tâche sans rappel d’une ancienne sauvegarde : visible, et demain 9h proposé à l’ouverture', async () => {
+  const none = id => ({ id, title: 'Ancienne ' + id, done: false, rem: [], rec: null });
+  const app = await startApp({ stored: JSON.stringify({ version: 1, tasks: [none('a'), none('b')] }) });
+  assert.ok(app.html().includes('En attente <span class="n">2</span>'));
+  assert.ok(app.html().includes('Ancienne a') && app.html().includes('Ancienne b'));
+  assert.ok(!app.html().includes('data-act="row-post"'), 'rien à reporter');
+  await app.press('open', undefined, 'a');
+  app.el('fTitle').value = 'Ancienne a';
+  await app.press('save');
+  assert.deepEqual(JSON.parse(app.store.get('monmemo')).tasks.find(t => t.id === 'a').rem.map(r => r.at), [dayAt(1, 9)]);
 });
 await test('écran d’une tâche : « Annuler » et « Enregistrer » sont en bas', async () => {
   const app = await startApp();
@@ -408,7 +426,6 @@ await test('écran d’une tâche : « Annuler » et « Enregistrer » sont en b
 });
 
 // ---------- Appui long sur une tâche de la liste ----------
-const twoTasks = () => JSON.stringify({ version: 1, tasks: ['a', 'b'].map(id => ({ id, title: 'Tâche ' + id, done: false, rem: [{ id: 'r' + id, at: Date.now() + 864e5 }], rec: null })) });
 await test('appui long : « Supprimer » apparaît, et le relâchement n’ouvre pas la tâche', async () => {
   const app = await startApp({ stored: twoTasks() });
   app.pointer('pointerdown', 'a');

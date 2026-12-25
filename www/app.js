@@ -271,8 +271,10 @@ function openTask(t) { draft = toDraft(t); st.view = 'edit'; st.dlg = null; st.m
 // ---------- Écrans ----------
 function homeHtml() {
   const t0 = now(), open = data.tasks.filter(t => !t.done);
-  const over = open.filter(t => MM.status(t, t0) === 'over').sort((a, b) => MM.overAt(a, t0) - MM.overAt(b, t0));
-  const none = open.filter(t => MM.status(t, t0) === 'none');
+  // L'appli ne crée plus de tâche sans rappel. S'il en vient une d'une ancienne sauvegarde, elle est
+  // montrée à la fin de « En attente », sans heure ni boutons de report, pour ne jamais être invisible.
+  const over = open.filter(t => MM.status(t, t0) === 'over').sort((a, b) => MM.overAt(a, t0) - MM.overAt(b, t0))
+    .concat(open.filter(t => MM.status(t, t0) === 'none'));
   const up = open.filter(t => MM.status(t, t0) === 'up').sort((a, b) => MM.nextAt(a, t0) - MM.nextAt(b, t0));
   const row = (t, k) => {
     const time = k === 'over' ? MM.overAt(t, t0) : k === 'up' ? MM.nextAt(t, t0) : null;
@@ -292,8 +294,7 @@ function homeHtml() {
     + (st.loadFailed && !st.loadNewer ? `<div class="banner"><span><b>Tes tâches n'ont pas pu être lues.</b> Rien n'a été effacé et tes rappels restent programmés. Ferme complètement l'appli et rouvre-la. Si ce message revient, importe ta dernière sauvegarde (menu ⋮).</span></div>` : '')
     + (st.notifOff ? `<div class="banner"><span><b>Notifications désactivées.</b> Tu ne recevras pas tes rappels. Active-les dans Paramètres › Applications › MonMémo › Notifications.</span><button class="btn" data-act="perm-notif">Autoriser</button></div>` : '')
     + (st.exactOff ? `<div class="banner"><span><b>Alarmes exactes désactivées.</b> Tes rappels risquent d'arriver en retard.</span><button class="btn" data-act="perm-exact">Ouvrir le réglage</button></div>` : '');
-  const body = open.length ? `<h2 class="sh late">En attente <span class="n">${over.length}</span></h2>${over.length ? `<ul>${over.map(t => row(t, 'over')).join('')}</ul>` : '<p class="empty">Rien en attente.</p>'}
-  <h2 class="sh">Sans rappel <span class="n">${none.length}</span></h2>${none.length ? `<ul>${none.map(t => row(t, 'none')).join('')}</ul>` : '<p class="empty">Aucune tâche sans rappel.</p>'}
+  const body = open.length ? `<h2 class="sh late">En attente <span class="n">${over.length}</span></h2>${over.length ? `<ul>${over.map(t => row(t, MM.status(t, t0))).join('')}</ul>` : '<p class="empty">Rien en attente.</p>'}
   <h2 class="sh">À venir <span class="n">${up.length}</span></h2>${days || '<p class="empty">Aucun rappel à venir.</p>'}`
     : `<div class="hello"><b>Rien à faire pour l'instant</b>Ajoute ta première tâche avec le bouton +.</div>`;
   return `<header class="top"><div><h1>MonMémo</h1><p class="sub">${head[0].toUpperCase() + head.slice(1)}</p></div><button class="icon" data-act="menu" aria-label="Menu">⋮</button></header>
@@ -309,8 +310,8 @@ function toDraft(t) {
   const r = t && t.rec, n = new Date(now());
   const d = {
     id: t ? t.id : null, title: t ? t.title : '', note: t ? t.note || '' : '', err: 0,
-    mode: !t ? 'rem' : r ? 'rec' : t.rem.length ? 'rem' : 'none',
-    rems: t && !r ? t.rem.map(x => ({ id: x.id, date: iso(x.at), time: hm(x.at) })) : t ? [] : [newRem()],
+    mode: r ? 'rec' : 'rem',
+    rems: r ? [] : t && t.rem.length ? t.rem.map(x => ({ id: x.id, date: iso(x.at), time: hm(x.at) })) : [newRem()],
     rec: r ? { ...r } : { type: 'weekly', wd: n.getDay(), n: 2, day: n.getDate(), nth: 1, time: '' },
   };
   d.open = d.rems.length ? d.rems[0].id : null; // le rappel déplié (les autres sont résumés en une ligne)
@@ -354,19 +355,20 @@ function editHtml() {
     <p class="prev">${esc(MM.recLabel(r))}<br>Prochain rappel : <b>${nx ? when(nx) : '—'}</b></p>
     ${t && t.rec && !t.done ? '<p class="hint">Ces réglages valent pour toute la série. Pour changer seulement le prochain rappel : « Reporter ».</p>' : ''}`;
   const remH = d.rems.map((x, i) => remHtml(x, i, d.rems.length)).join('')
-    + `<div class="chips"><button class="chip" data-act="add-rem">+ Ajouter ${d.rems.length ? 'un autre' : 'un'} rappel</button></div>`;
+    + `<div class="chips"><button class="chip" data-act="add-rem">+ Ajouter un autre rappel</button></div>`;
   return `<div class="bar"><button class="icon" data-act="home" aria-label="Retour">←</button><h2>${d.id ? 'Tâche' : 'Nouvelle tâche'}</h2></div>
   <div class="form">${t && !t.done ? `<div class="acts"><button class="btn ok" data-act="f-done">✓ Fait</button>${MM.status(t, now()) !== 'none' ? '<button class="btn" data-act="f-post">Reporter</button>' : ''}<button class="btn ghost danger" data-act="f-del">Supprimer</button></div>` : ''}
   <label class="fl" for="fTitle">Titre</label><input id="fTitle" value="${esc(d.title)}" placeholder="Appeler le notaire" autocomplete="off" enterkeyhint="done">${d.err ? '<p class="err">Le titre est obligatoire.</p>' : ''}
   <label class="fl" for="fNote">Note <span class="opt">optionnelle</span></label><textarea id="fNote" rows="2">${esc(d.note)}</textarea>
-  <p class="fl">Rappels</p><div class="seg">${[['none', 'Aucun'], ['rem', 'À une date'], ['rec', 'Répéter']].map(([v, l]) => `<button data-act="mode" data-v="${v}" aria-pressed="${d.mode === v}">${l}</button>`).join('')}</div>
-  ${d.mode === 'rem' ? remH : d.mode === 'rec' ? recH : '<p class="hint">La tâche apparaîtra dans « Sans rappel ».</p>'}
+  <p class="fl">Rappels</p><div class="seg">${[['rem', 'À une date'], ['rec', 'Répéter']].map(([v, l]) => `<button data-act="mode" data-v="${v}" aria-pressed="${d.mode === v}">${l}</button>`).join('')}</div>
+  ${d.mode === 'rem' ? remH : recH}
   <div class="foot"><button class="btn" data-act="home">Annuler</button><button class="btn pri" data-act="save">Enregistrer</button></div></div>`;
 }
 // Un rappel « À une date » : déplié (boutons des jours et des heures), ou résumé en une ligne.
 function remHtml(x, i, count) {
   const name = count > 1 ? `Rappel ${i + 1}` : 'Rappel', sum = esc(MM.remSummary(x.date, x.time));
-  const del = `<button class="icon" data-act="del-rem" data-id="${x.id}" aria-label="Retirer ${name.toLowerCase()}">×</button>`;
+  // Le dernier rappel ne se retire pas : une tâche a toujours un rappel.
+  const del = count === 1 ? '' : `<button class="icon" data-act="del-rem" data-id="${x.id}" aria-label="Retirer ${name.toLowerCase()}">×</button>`;
   if (x.id !== draft.open) return `<div class="remc"><button class="remo" data-act="open-rem" data-id="${x.id}"><span>${name} : <b>${sum}</b></span><span class="mod">Modifier</span></button>${del}</div>`;
   const days = MM.dayChoices(now()), otherDay = !days.some(c => c.date === x.date), otherTime = !MM.QUICK_TIMES.includes(x.time);
   const pill = (on, act, v, label, sub) => `<button class="pill${on ? ' on' : ''}" data-act="${act}" data-id="${x.id}" data-v="${v}" aria-pressed="${on}">${label}${sub ? `<small>${sub}</small>` : ''}</button>`;
@@ -394,7 +396,7 @@ function save() {
     t.rec = nr; t.rem = [];
   } else {
     t.rec = null; t.base = t.next = null;
-    t.rem = d.mode === 'rem' ? d.rems.filter(x => x.date).map(x => ({ id: x.id, at: new Date(x.date + 'T' + (x.time || MM.DEFAULT_TIME)).getTime() })) : [];
+    t.rem = d.rems.map(x => ({ id: x.id, at: new Date(x.date + 'T' + (x.time || MM.DEFAULT_TIME)).getTime() }));
   }
   if (isNew) data.tasks.push(t);
   MM.norm(t, now()); // calcule le prochain rappel d'une tâche répétée, noté dans le journal

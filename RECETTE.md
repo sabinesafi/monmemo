@@ -51,8 +51,8 @@ Les tâches de test commencent toutes par « Test » pour les reconnaître.
       elle passe dans « À venir », à l'heure prévue.
 - [ ] 3.7 Ouvrir « Test retard 2 » › « Supprimer » › confirmer :
       elle disparaît, avec « Annuler » proposé. Ne pas annuler.
-- [ ] 3.8 Bouton + › « Test sans rappel », choisir « Aucun » › Enregistrer :
-      elle apparaît dans « Sans rappel ».
+- [ ] 3.8 Bouton + : seulement deux choix, « À une date » et « Répéter » (plus de « Aucun »).
+      Revenir à la liste : plus de section « Sans rappel ».
 - [ ] 3.9 Bouton + › « Test répété », choisir « Répéter » › « Tous les jours »,
       heure : **dans 5 minutes** (retenir cette heure, elle resservira au point 4).
       Avant d'enregistrer, le résumé « Tous les jours à …h… » et
@@ -217,7 +217,7 @@ automatiquement quand l'appli est réinstallée, ou sur un nouveau téléphone.
 - [ ] 16.6 « + Ajouter un autre rappel » : le premier rappel se replie en une ligne
       sur fond violet clair (« Rappel 1 : … · Modifier »), et un rappel 2 s'ouvre sur Demain 9h.
       Toucher la ligne du rappel 1 la rouvre, et le rappel 2 se replie.
-- [ ] 16.7 Le × d'un rappel le retire. Enregistrer : la tâche a bien ses rappels aux bons moments.
+- [ ] 16.7 Avec deux rappels, le × en retire un ; le dernier rappel n'a pas de ×. Enregistrer : la tâche a bien ses rappels aux bons moments.
 - [ ] 16.8 « Annuler » (en bas, à gauche d'« Enregistrer ») revient à la liste sans rien enregistrer.
 
 ### 17. Appui long sur une tâche
