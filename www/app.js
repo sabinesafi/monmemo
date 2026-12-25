@@ -271,8 +271,10 @@ function openTask(t) { draft = toDraft(t); st.view = 'edit'; st.dlg = null; st.m
 // ---------- Écrans ----------
 function homeHtml() {
   const t0 = now(), open = data.tasks.filter(t => !t.done);
-  const over = open.filter(t => MM.status(t, t0) === 'over').sort((a, b) => MM.overAt(a, t0) - MM.overAt(b, t0));
-  const none = open.filter(t => MM.status(t, t0) === 'none');
+  // L'appli ne crée plus de tâche sans rappel. S'il en vient une d'une ancienne sauvegarde, elle est
+  // montrée à la fin de « En attente », sans heure ni boutons de report, pour ne jamais être invisible.
+  const over = open.filter(t => MM.status(t, t0) === 'over').sort((a, b) => MM.overAt(a, t0) - MM.overAt(b, t0))
+    .concat(open.filter(t => MM.status(t, t0) === 'none'));
   const up = open.filter(t => MM.status(t, t0) === 'up').sort((a, b) => MM.nextAt(a, t0) - MM.nextAt(b, t0));
   const row = (t, k) => {
     const time = k === 'over' ? MM.overAt(t, t0) : k === 'up' ? MM.nextAt(t, t0) : null;
@@ -292,8 +294,7 @@ function homeHtml() {
     + (st.loadFailed && !st.loadNewer ? `<div class="banner"><span><b>Tes tâches n'ont pas pu être lues.</b> Rien n'a été effacé et tes rappels restent programmés. Ferme complètement l'appli et rouvre-la. Si ce message revient, importe ta dernière sauvegarde (menu ⋮).</span></div>` : '')
     + (st.notifOff ? `<div class="banner"><span><b>Notifications désactivées.</b> Tu ne recevras pas tes rappels. Active-les dans Paramètres › Applications › MonMémo › Notifications.</span><button class="btn" data-act="perm-notif">Autoriser</button></div>` : '')
     + (st.exactOff ? `<div class="banner"><span><b>Alarmes exactes désactivées.</b> Tes rappels risquent d'arriver en retard.</span><button class="btn" data-act="perm-exact">Ouvrir le réglage</button></div>` : '');
-  const body = open.length ? `<h2 class="sh late">En attente <span class="n">${over.length}</span></h2>${over.length ? `<ul>${over.map(t => row(t, 'over')).join('')}</ul>` : '<p class="empty">Rien en attente.</p>'}
-  <h2 class="sh">Sans rappel <span class="n">${none.length}</span></h2>${none.length ? `<ul>${none.map(t => row(t, 'none')).join('')}</ul>` : '<p class="empty">Aucune tâche sans rappel.</p>'}
+  const body = open.length ? `<h2 class="sh late">En attente <span class="n">${over.length}</span></h2>${over.length ? `<ul>${over.map(t => row(t, MM.status(t, t0))).join('')}</ul>` : '<p class="empty">Rien en attente.</p>'}
   <h2 class="sh">À venir <span class="n">${up.length}</span></h2>${days || '<p class="empty">Aucun rappel à venir.</p>'}`
     : `<div class="hello"><b>Rien à faire pour l'instant</b>Ajoute ta première tâche avec le bouton +.</div>`;
   return `<header class="top"><div><h1>MonMémo</h1><p class="sub">${head[0].toUpperCase() + head.slice(1)}</p></div><button class="icon" data-act="menu" aria-label="Menu">⋮</button></header>
@@ -308,9 +309,9 @@ function doneHtml() {
 function toDraft(t) {
   const r = t && t.rec, n = new Date(now());
   const d = {
-    id: t ? t.id : null, title: t ? t.title : '', note: t ? t.note || '' : '', err: 0,
-    mode: !t ? 'rem' : r ? 'rec' : t.rem.length ? 'rem' : 'none',
-    rems: t && !r ? t.rem.map(x => ({ id: x.id, date: iso(x.at), time: hm(x.at) })) : t ? [] : [newRem()],
+    id: t ? t.id : null, title: t ? t.title : '', note: t ? t.note || '' : '', noteOpen: false, err: 0,
+    mode: r ? 'rec' : 'rem',
+    rems: r ? [] : t && t.rem.length ? t.rem.map(x => ({ id: x.id, date: iso(x.at), time: hm(x.at) })) : [newRem()],
     rec: r ? { ...r } : { type: 'weekly', wd: n.getDay(), n: 2, day: n.getDate(), nth: 1, time: '' },
   };
   d.open = d.rems.length ? d.rems[0].id : null; // le rappel déplié (les autres sont résumés en une ligne)
@@ -324,14 +325,9 @@ function harvest() {
   if (st.view !== 'edit') return;
   const g = id => document.getElementById(id), d = draft, r = d.rec;
   if (g('fTitle')) d.title = g('fTitle').value;
-  if (g('fNote')) d.note = g('fNote').value;
-  // Calendrier et horloge (« Autre jour… », « Autre heure… ») : une valeur vide ne change rien.
-  // « Autre jour… » donne la date et l'heure (« AAAA-MM-JJTHH:MM ») : Android enchaîne le calendrier puis l'horloge.
-  d.rems.forEach(x => {
-    const dd = g('rd-' + x.id), tt = g('rt-' + x.id);
-    if (dd && dd.value) { x.date = dd.value.slice(0, 10); if (dd.value.length >= 16) x.time = dd.value.slice(11, 16); }
-    if (tt && tt.value) x.time = tt.value;
-  });
+  if (d.noteOpen && g('fNote')) d.note = g('fNote').value;
+  // Horloge d'Android (« Autre heure… ») : une valeur vide ne change rien.
+  d.rems.forEach(x => { const tt = g('rt-' + x.id); if (tt && tt.value) x.time = tt.value; });
   if (g('rType')) r.type = g('rType').value;
   if (g('rWd')) r.wd = +g('rWd').value;
   if (g('rN')) r.n = Math.min(8, Math.max(2, +g('rN').value || 2));
@@ -354,33 +350,46 @@ function editHtml() {
     <p class="prev">${esc(MM.recLabel(r))}<br>Prochain rappel : <b>${nx ? when(nx) : '—'}</b></p>
     ${t && t.rec && !t.done ? '<p class="hint">Ces réglages valent pour toute la série. Pour changer seulement le prochain rappel : « Reporter ».</p>' : ''}`;
   const remH = d.rems.map((x, i) => remHtml(x, i, d.rems.length)).join('')
-    + `<div class="chips"><button class="chip" data-act="add-rem">+ Ajouter ${d.rems.length ? 'un autre' : 'un'} rappel</button></div>`;
-  return `<div class="bar"><button class="icon" data-act="home" aria-label="Retour">←</button><h2>${d.id ? 'Tâche' : 'Nouvelle tâche'}</h2></div>
-  <div class="form">${t && !t.done ? `<div class="acts"><button class="btn ok" data-act="f-done">✓ Fait</button>${MM.status(t, now()) !== 'none' ? '<button class="btn" data-act="f-post">Reporter</button>' : ''}<button class="btn ghost danger" data-act="f-del">Supprimer</button></div>` : ''}
+    + `<div class="chips"><button class="chip" data-act="add-rem">+ Ajouter un autre rappel</button></div>`;
+  // Barre du bas d'une tâche existante. « Reporter » seulement pour une tâche répétée (ce rappel-ci, pas la série) :
+  // une tâche à une date se reporte avec les boutons « Jour » et « Heure ».
+  const post = t && !t.done && !!t.rec;
+  return `<div class="bar"><button class="icon" data-act="home" aria-label="Annuler">✕</button><h2>${d.id ? 'Tâche' : 'Nouvelle tâche'}</h2><button class="btn ${post ? 'soft' : 'pri'}" data-act="save">Enregistrer</button></div>
+  <div class="form">
   <label class="fl" for="fTitle">Titre</label><input id="fTitle" value="${esc(d.title)}" placeholder="Appeler le notaire" autocomplete="off" enterkeyhint="done">${d.err ? '<p class="err">Le titre est obligatoire.</p>' : ''}
-  <label class="fl" for="fNote">Note <span class="opt">optionnelle</span></label><textarea id="fNote" rows="2">${esc(d.note)}</textarea>
-  <p class="fl">Rappels</p><div class="seg">${[['none', 'Aucun'], ['rem', 'À une date'], ['rec', 'Répéter']].map(([v, l]) => `<button data-act="mode" data-v="${v}" aria-pressed="${d.mode === v}">${l}</button>`).join('')}</div>
-  ${d.mode === 'rem' ? remH : d.mode === 'rec' ? recH : '<p class="hint">La tâche apparaîtra dans « Sans rappel ».</p>'}
-  <div class="foot"><button class="btn" data-act="home">Annuler</button><button class="btn pri" data-act="save">Enregistrer</button></div></div>`;
+  ${noteHtml(d)}
+  <p class="fl">Rappels</p><div class="seg">${[['rem', 'À une date'], ['rec', 'Répéter']].map(([v, l]) => `<button data-act="mode" data-v="${v}" aria-pressed="${d.mode === v}">${l}</button>`).join('')}</div>
+  ${d.mode === 'rem' ? remH : recH}
+  </div>${t && !t.done ? `<div class="abar"><button class="btn ghost danger" data-act="f-del">Supprimer</button><button class="btn ok" data-act="f-done">✓ Fait</button>${post ? '<button class="btn pri" data-act="f-post">Reporter</button>' : ''}</div>` : ''}`;
+}
+// La note, rarement utilisée, est repliée sur une ligne ; un appui l'ouvre ou la referme.
+function noteHtml(d) {
+  const line = MM.noteLine(d.note);
+  const label = d.noteOpen ? '<b>Note</b>' : line ? `<b>Note</b> : ${esc(line)}` : '<b>Ajouter une note</b>';
+  return `<button class="fold" data-act="note" aria-expanded="${d.noteOpen}"><span>${label}</span><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>${d.noteOpen ? `<textarea id="fNote" rows="3" aria-label="Note">${esc(d.note)}</textarea>` : ''}`;
+}
+// « Autre heure… » : l'horloge d'Android, posée (invisible) sur le bouton. Affiche l'heure si elle n'a pas de bouton.
+function otherTimeHtml(id, time) {
+  const other = !MM.QUICK_TIMES.includes(time), label = other ? MM.timeLabel(time, true) : 'Autre heure…';
+  return `<label class="pill${other ? ' on' : ''}">${label}${other ? '<small>autre heure</small>' : ''}<input type="time" id="${id}" value="${time}" aria-label="${label}"></label>`;
 }
 // Un rappel « À une date » : déplié (boutons des jours et des heures), ou résumé en une ligne.
 function remHtml(x, i, count) {
   const name = count > 1 ? `Rappel ${i + 1}` : 'Rappel', sum = esc(MM.remSummary(x.date, x.time));
-  const del = `<button class="icon" data-act="del-rem" data-id="${x.id}" aria-label="Retirer ${name.toLowerCase()}">×</button>`;
+  // Le dernier rappel ne se retire pas : une tâche a toujours un rappel.
+  const del = count === 1 ? '' : `<button class="icon" data-act="del-rem" data-id="${x.id}" aria-label="Retirer ${name.toLowerCase()}">×</button>`;
   if (x.id !== draft.open) return `<div class="remc"><button class="remo" data-act="open-rem" data-id="${x.id}"><span>${name} : <b>${sum}</b></span><span class="mod">Modifier</span></button>${del}</div>`;
-  const days = MM.dayChoices(now()), otherDay = !days.some(c => c.date === x.date), otherTime = !MM.QUICK_TIMES.includes(x.time);
+  const days = MM.dayChoices(now()), otherDay = !days.some(c => c.date === x.date);
   const pill = (on, act, v, label, sub) => `<button class="pill${on ? ' on' : ''}" data-act="${act}" data-id="${x.id}" data-v="${v}" aria-pressed="${on}">${label}${sub ? `<small>${sub}</small>` : ''}</button>`;
-  // « Autre jour… » / « Autre heure… » : le calendrier ou l'horloge d'Android, posé (invisible) sur le bouton.
-  const picker = (on, type, id, value, label, sub) => `<label class="pill${on ? ' on' : ''}">${label}${sub ? `<small>${sub}</small>` : ''}<input type="${type}" id="${id}" value="${value}" aria-label="${label}"></label>`;
-  return `<p class="fl">${count > 1 ? name + ' · ' : ''}Jour</p><div class="days">${days.map(c => pill(c.date === x.date, 'rem-day', c.date, c.label, c.sub)).join('')}${picker(otherDay, 'datetime-local', 'rd-' + x.id, x.date + 'T' + (x.time || MM.DEFAULT_TIME), 'Autre jour…', otherDay ? fdate(new Date(x.date + 'T12:00').getTime()) : 'calendrier')}</div>
-    <p class="fl">Heure</p><div class="hours">${MM.QUICK_TIMES.map(h => pill(h === x.time, 'rem-time', h, MM.timeLabel(h, true))).join('')}${picker(otherTime, 'time', 'rt-' + x.id, x.time, otherTime ? MM.timeLabel(x.time, true) : 'Autre heure…', otherTime ? 'autre heure' : '')}</div>
+  return `<p class="fl">${count > 1 ? name + ' · ' : ''}Jour</p><div class="days">${days.map(c => pill(c.date === x.date, 'rem-day', c.date, c.label, c.sub)).join('')}${pill(otherDay, 'cal', '', 'Autre jour…', otherDay ? fdate(new Date(x.date + 'T12:00').getTime()) : 'calendrier')}</div>
+    <p class="fl">Heure</p><div class="hours">${MM.QUICK_TIMES.map(h => pill(h === x.time, 'rem-time', h, MM.timeLabel(h, true))).join('')}${otherTimeHtml('rt-' + x.id, x.time)}</div>
     <div class="prev remsum"><span>${name} : <b>${sum}</b></span>${del}</div>`;
 }
 
 function save() {
   harvest();
   const d = draft;
-  if (!d.title.trim()) { d.err = 1; render(); return; }
+  if (!d.title.trim()) { d.err = 1; render(); scrollTo(0, 0); return; } // l'erreur s'affiche en haut, sous le titre
   const isNew = !d.id;
   const t = isNew ? { id: uid(), list: 'ma-liste', title: '', note: '', done: false, created: now(), rem: [], rec: null, base: null, next: null } : byId(d.id);
   if (!t) { st.view = 'home'; render(); return; }
@@ -394,7 +403,7 @@ function save() {
     t.rec = nr; t.rem = [];
   } else {
     t.rec = null; t.base = t.next = null;
-    t.rem = d.mode === 'rem' ? d.rems.filter(x => x.date).map(x => ({ id: x.id, at: new Date(x.date + 'T' + (x.time || MM.DEFAULT_TIME)).getTime() })) : [];
+    t.rem = d.rems.map(x => ({ id: x.id, at: new Date(x.date + 'T' + (x.time || MM.DEFAULT_TIME)).getTime() }));
   }
   if (isNew) data.tasks.push(t);
   MM.norm(t, now()); // calcule le prochain rappel d'une tâche répétée, noté dans le journal
@@ -405,6 +414,25 @@ function save() {
   st.view = 'home';
   toast(isNew ? 'Tâche créée.' : 'Tâche enregistrée.');
   commit();
+}
+
+// « Autre jour… » : calendrier de l'appli, au milieu de l'écran (choix de Sabine). Celui d'Android ne montre
+// pas le jour de la semaine pendant le choix. Rien n'est changé dans la tâche avant « Choisir ce jour ».
+function openCal(x) {
+  const today = iso(now()), date = x.date < today ? today : x.date;
+  st.dlg = { k: 'cal', id: x.id, date, time: x.time, y: +date.slice(0, 4), mo: +date.slice(5, 7) - 1 };
+}
+function calHtml(g) {
+  const m = MM.calendarMonth(g.y, g.mo, now()), n = new Date(now()), sum = MM.remSummary(g.date, g.time);
+  const first = g.y === n.getFullYear() && g.mo === n.getMonth();
+  const arrow = (v, label, d, off) => `<button class="icon" data-act="cal-move" data-v="${v}" aria-label="${label}"${off ? ' disabled' : ''}><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg></button>`;
+  const day = d => `<button class="cd${d.weekend ? ' we' : ''}${d.date === g.date ? ' on' : ''}" data-act="cal-day" data-v="${d.date}" aria-label="${d.label}" aria-pressed="${d.date === g.date}"${d.past ? ' disabled' : ''}>${d.n}</button>`;
+  return `<div class="veil mid cal" data-act="veil"><div class="dlgc" role="dialog" aria-modal="true" aria-label="Choisir un jour"><h3 aria-live="polite">${esc(sum[0].toUpperCase() + sum.slice(1))}</h3>
+    <div class="cm">${arrow(-1, 'Mois précédent', 'M15 6l-6 6 6 6', first)}<b>${m.title}</b>${arrow(1, 'Mois suivant', 'M9 6l6 6-6 6')}</div>
+    <div class="cw">${['lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.'].map(x => `<span>${x}</span>`).join('')}</div>
+    <div class="cg">${'<span></span>'.repeat(m.lead)}${m.days.map(day).join('')}</div>
+    <div class="hours">${MM.QUICK_TIMES.map(h => `<button class="pill${h === g.time ? ' on' : ''}" data-act="cal-time" data-v="${h}" aria-pressed="${h === g.time}">${MM.timeLabel(h, true)}</button>`).join('')}${otherTimeHtml('calT', g.time)}</div>
+    <div class="cf"><button class="btn" data-act="close">Annuler</button><button class="btn pri" data-act="cal-ok">Choisir ce jour</button></div></div></div>`;
 }
 
 function dlgHtml() {
@@ -422,6 +450,7 @@ function dlgHtml() {
       <div class="col"><button class="btn pri" data-act="del-occ">Seulement cette fois</button><button class="btn out" data-act="del-all">Toute la série</button><button class="btn" data-act="close">Annuler</button></div></div></div>`;
   }
   if (g.k === 'del') c = `<h3>Supprimer cette tâche ?</h3><p>Ses rappels seront annulés.</p><button class="btn pri" data-act="del-ok">Supprimer</button><button class="btn" data-act="close">Annuler</button>`;
+  if (g.k === 'cal') return calHtml(g);
   if (g.k === 'import') c = `<h3>Importer cette sauvegarde ?</h3><p>${g.count} tâche${g.count > 1 ? 's' : ''}, exportée${g.count > 1 ? 's' : ''} ${esc(g.when)}. Elle remplacera toutes tes données actuelles.</p><button class="btn pri" data-act="import-ok">Remplacer mes données</button><button class="btn" data-act="close">Annuler</button>`;
   if (g.k === 'autos') c = `<h3>Restaurer une copie automatique</h3>
     ${g.items.length ? `<p class="hint">Chaque copie contient tes tâches telles qu'après la dernière modification de ce jour-là.</p>${g.items.map(autoItemHtml).join('')}` : '<p>Aucune copie automatique trouvée.</p>'}
@@ -537,12 +566,25 @@ document.addEventListener('click', e => {
     }
     case 'save': return save();
     case 'mode': harvest(); draft.mode = b.dataset.v; if (draft.mode === 'rem' && !draft.rems.length) addRem(); return render();
+    case 'note':
+      harvest(); draft.noteOpen = !draft.noteOpen; render();
+      if (draft.noteOpen && !draft.note) document.getElementById('fNote').focus(); // note vide : le clavier s'ouvre
+      return;
     case 'add-rem': harvest(); addRem(); return render();
     case 'open-rem': harvest(); draft.open = id; return render();
     case 'rem-day': case 'rem-time': {
       harvest(); const x = draft.rems.find(r => r.id === id);
       if (x) x[a === 'rem-day' ? 'date' : 'time'] = b.dataset.v;
       return render();
+    }
+    case 'cal': { harvest(); const x = draft.rems.find(r => r.id === id); if (x) openCal(x); return paint(); }
+    case 'cal-move': { const d = new Date(st.dlg.y, st.dlg.mo + +b.dataset.v, 1); st.dlg.y = d.getFullYear(); st.dlg.mo = d.getMonth(); return paint(); }
+    case 'cal-day': st.dlg.date = b.dataset.v; return paint();
+    case 'cal-time': st.dlg.time = b.dataset.v; return paint();
+    case 'cal-ok': {
+      const g = st.dlg, x = draft.rems.find(r => r.id === g.id);
+      harvest(); if (x) { x.date = g.date; x.time = g.time; }
+      st.dlg = null; return render();
     }
     case 'del-rem': harvest(); draft.rems = draft.rems.filter(x => x.id !== id); if (draft.open === id) draft.open = null; return render();
     case 'f-done': { const x = byId(draft.id); st.view = 'home'; return x && doDone(x, 'ecran-tache'); }
@@ -589,7 +631,8 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('change', e => {
   if (e.target.id === 'impFile' && e.target.files && e.target.files[0]) return readImport(e.target.files[0]);
-  if (st.view === 'edit' && (e.target.matches('#rType,#rWd,#rN,#rDay,#rNth,#rTime') || /^r[dt]-/.test(e.target.id))) { harvest(); render(); }
+  if (st.view === 'edit' && (e.target.matches('#rType,#rWd,#rN,#rDay,#rNth,#rTime') || /^rt-/.test(e.target.id))) { harvest(); render(); }
+  if (e.target.id === 'calT' && st.dlg && st.dlg.k === 'cal') { const v = document.getElementById('calT').value; if (v) st.dlg.time = v; paint(); }
 });
 // Gestes sur une tâche de la liste :
 // - appui long : fait apparaître « Supprimer » dans la ligne ;
@@ -597,7 +640,7 @@ document.addEventListener('change', e => {
 //   (MM.swipeDone), la tâche est faite. Un geste surtout vertical reste un défilement (MM.swipeKind).
 // Les boutons de la ligne (case ronde, « Supprimer », boutons de report) ne lancent aucun geste.
 const LONG_PRESS = 500, MOVE_TOLERANCE = 10; // ms ; pixels (au-delà, c'est un défilement ou un balayage)
-const SWIPE_HOLD = 1000; // ms : temps pendant lequel « ✓ Fait » reste visible après le lâcher
+const SWIPE_HOLD = 500; // ms : temps pendant lequel « ✓ Fait » reste visible après le lâcher
 let pressTimer = null, pressStart = null, swallowClick = false, swipe = null;
 const cancelPress = () => { clearTimeout(pressTimer); pressTimer = null; };
 // Remet la ligne balayée à sa place (glissement animé par la transition CSS).

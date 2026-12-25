@@ -326,7 +326,8 @@ await test('copie automatique après réinstallation : fichier du jour verrouill
 // ---------- Création d'un rappel : boutons des jours et des heures ----------
 const dayAt = (days, h, m = 0) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + days); d.setHours(h, m, 0, 0); return d.getTime(); };
 const isoDay = days => { const d = new Date(dayAt(days, 12)); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-const remIds = html => [...html.matchAll(/data-act="del-rem" data-id="(\w+)"/g)].map(m => m[1]);
+const twoTasks = () => JSON.stringify({ version: 1, tasks: ['a', 'b'].map(id => ({ id, title: 'Tâche ' + id, done: false, rem: [{ id: 'r' + id, at: Date.now() + 864e5 }], rec: null })) });
+const remIds = html => [...new Set([...html.matchAll(/data-act="(?:open-rem|rem-day)" data-id="(\w+)"/g)].map(m => m[1]))];
 const savedTask = app => JSON.parse(app.store.get('monmemo')).tasks.at(-1);
 async function newTask(app, title = 'Test') { await app.press('new'); app.el('fTitle').value = title; }
 
@@ -349,7 +350,7 @@ await test('rappel : un appui sur une heure puis un jour suffit', async () => {
   await app.press('save');
   assert.deepEqual(savedTask(app).rem.map(r => r.at), [dayAt(3, 17)]);
 });
-await test('rappel : « Autre heure… » et « Autre jour… » prennent la valeur choisie', async () => {
+await test('rappel : « Autre heure… » prend la valeur choisie', async () => {
   const app = await startApp();
   await newTask(app);
   const [id] = remIds(app.html());
@@ -357,18 +358,49 @@ await test('rappel : « Autre heure… » et « Autre jour… » prennent la val
   await app.change('rt-' + id);
   assert.ok(app.html().includes('à 10h30'), 'résumé mis à jour');
   assert.ok(app.html().includes('<label class="pill on">10h30'), 'l’heure choisie remplace « Autre heure… »');
-  // « Autre jour… » : calendrier puis horloge, la date et l'heure arrivent ensemble
-  app.el('rt-' + id).value = '';
-  app.el('rd-' + id).value = isoDay(20) + 'T18:45';
-  await app.change('rd-' + id);
   await app.press('save');
-  assert.deepEqual(savedTask(app).rem.map(r => r.at), [dayAt(20, 18, 45)]);
+  assert.deepEqual(savedTask(app).rem.map(r => r.at), [dayAt(1, 10, 30)]);
 });
-await test('rappel : un calendrier laissé vide ne remplace pas le jour choisi', async () => {
+await test('« Autre jour… » : le calendrier dit le jour de la semaine avant de valider', async () => {
   const app = await startApp();
   await newTask(app);
   const [id] = remIds(app.html());
-  app.el('rd-' + id).value = '';
+  const long = n => new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).format(dayAt(n, 12));
+  await app.press('cal', '', id);
+  await app.press('cal-day', isoDay(20));
+  const title = long(20)[0].toUpperCase() + long(20).slice(1);
+  assert.ok(app.dlg().includes(`${title} à 9h00</h3>`), 'jour en toutes lettres dans la fenêtre');
+  await app.press('cal-time', '17:00');
+  assert.ok(app.dlg().includes(`${title} à 17h00</h3>`));
+  app.el('calT').value = '18:45';
+  await app.change('calT');
+  assert.ok(app.dlg().includes(`${title} à 18h45</h3>`));
+  assert.ok(!app.html().includes(long(20)), 'rien ne change dans la tâche avant de valider');
+  await app.press('cal-ok');
+  assert.equal(app.dlg(), '');
+  assert.ok(app.html().includes(`${long(20)} à 18h45`));
+  await app.press('save');
+  assert.deepEqual(savedTask(app).rem.map(r => r.at), [dayAt(20, 18, 45)]);
+});
+await test('« Autre jour… » : « Annuler » garde le jour d’avant ; changer de mois ne choisit rien', async () => {
+  const app = await startApp();
+  await newTask(app);
+  const [id] = remIds(app.html());
+  await app.press('cal', '', id);
+  const before = app.dlg();
+  await app.press('cal-move', '1');
+  assert.notEqual(app.dlg(), before);
+  await app.press('cal-move', '-1');
+  assert.equal(app.dlg(), before);
+  await app.press('cal-day', isoDay(20));
+  await app.press('close');
+  await app.press('save');
+  assert.deepEqual(savedTask(app).rem.map(r => r.at), [dayAt(1, 9)]);
+});
+await test('rappel : une horloge laissée vide ne remplace pas l’heure choisie', async () => {
+  const app = await startApp();
+  await newTask(app);
+  const [id] = remIds(app.html());
   app.el('rt-' + id).value = '';
   await app.press('save');
   assert.deepEqual(savedTask(app).rem.map(r => r.at), [dayAt(1, 9)]);
@@ -388,27 +420,66 @@ await test('« + Ajouter un autre rappel » : le premier se replie, le nouveau p
   await app.press('save');
   assert.deepEqual(savedTask(app).rem.map(r => r.at), [dayAt(1, 17), dayAt(1, 9)]);
 });
-await test('rappel : « × » retire le rappel, « À une date » en remet un à demain 9h', async () => {
+await test('rappel : « × » retire un rappel, mais jamais le dernier', async () => {
   const app = await startApp();
   await newTask(app);
-  await app.press('del-rem', undefined, remIds(app.html())[0]);
-  assert.deepEqual(remIds(app.html()), []);
-  assert.ok(app.html().includes('+ Ajouter un rappel'));
-  await app.press('mode', 'none');
-  await app.press('mode', 'rem');
-  assert.equal(remIds(app.html()).length, 1);
+  assert.ok(!app.html().includes('data-act="del-rem"'), 'un seul rappel : pas de ×');
+  await app.press('add-rem');
+  const ids = remIds(app.html());
+  await app.press('del-rem', undefined, ids[0]);
+  assert.deepEqual(remIds(app.html()), [ids[1]]);
+  assert.ok(!app.html().includes('data-act="del-rem"'));
 });
-await test('écran d’une tâche : « Annuler » et « Enregistrer » sont en bas', async () => {
+await test('tâche sans rappel : ni bouton « Aucun », ni section « Sans rappel »', async () => {
+  const app = await startApp({ stored: twoTasks() });
+  assert.ok(!app.html().includes('Sans rappel'));
+  await app.press('new');
+  assert.ok(!app.html().includes('Aucun'));
+});
+await test('tâche sans rappel d’une ancienne sauvegarde : visible, et demain 9h proposé à l’ouverture', async () => {
+  const none = id => ({ id, title: 'Ancienne ' + id, done: false, rem: [], rec: null });
+  const app = await startApp({ stored: JSON.stringify({ version: 1, tasks: [none('a'), none('b')] }) });
+  assert.ok(app.html().includes('En attente <span class="n">2</span>'));
+  assert.ok(app.html().includes('Ancienne a') && app.html().includes('Ancienne b'));
+  assert.ok(!app.html().includes('data-act="row-post"'), 'rien à reporter');
+  await app.press('open', undefined, 'a');
+  app.el('fTitle').value = 'Ancienne a';
+  await app.press('save');
+  assert.deepEqual(JSON.parse(app.store.get('monmemo')).tasks.find(t => t.id === 'a').rem.map(r => r.at), [dayAt(1, 9)]);
+});
+await test('écran d’une tâche : « Annuler » (✕) et « Enregistrer » sont en haut', async () => {
   const app = await startApp();
   await newTask(app);
   const html = app.html();
-  assert.ok(html.indexOf('data-act="save"') > html.indexOf('data-act="add-rem"'), 'Enregistrer après les rappels');
+  assert.ok(html.indexOf('data-act="save"') < html.indexOf('id="fTitle"'), 'Enregistrer avant le titre');
+  assert.equal(html.split('data-act="save"').length, 2, 'un seul bouton Enregistrer');
   await app.press('home');
   assert.ok(!app.store.has('monmemo') || JSON.parse(app.store.get('monmemo')).tasks.length === 0, 'Annuler n’enregistre rien');
 });
 
+await test('« Enregistrer » sans titre : l’erreur est en haut de l’écran, donc on y remonte', async () => {
+  const app = await startApp();
+  await newTask(app, '');
+  app.setScroll(300);
+  await app.press('save');
+  assert.ok(app.html().includes('Le titre est obligatoire'));
+  assert.equal(app.scrollY(), 0);
+});
+await test('note : repliée à l’ouverture, un appui l’ouvre, et replier garde le texte', async () => {
+  const app = await startApp();
+  await newTask(app);
+  assert.ok(app.html().includes('Ajouter une note') && !app.html().includes('id="fNote"'));
+  await app.press('note');
+  assert.ok(app.html().includes('id="fNote"'));
+  app.el('fNote').value = 'Première ligne\nDeuxième';
+  await app.press('note');
+  assert.ok(app.html().includes('<b>Note</b> : Première ligne …') && !app.html().includes('id="fNote"'));
+  app.el('fNote').value = 'valeur périmée';
+  await app.press('save');
+  assert.equal(savedTask(app).note, 'Première ligne\nDeuxième', 'note repliée : enregistrée sans être relue');
+});
+
 // ---------- Appui long sur une tâche de la liste ----------
-const twoTasks = () => JSON.stringify({ version: 1, tasks: ['a', 'b'].map(id => ({ id, title: 'Tâche ' + id, done: false, rem: [{ id: 'r' + id, at: Date.now() + 864e5 }], rec: null })) });
 await test('appui long : « Supprimer » apparaît, et le relâchement n’ouvre pas la tâche', async () => {
   const app = await startApp({ stored: twoTasks() });
   app.pointer('pointerdown', 'a');
@@ -510,7 +581,7 @@ await test('balayage vers la droite au-delà de 40 % : la tâche est faite, « A
   await app.press('open', undefined, 'a'); // le « clic » qui suit le relâchement n'ouvre pas la tâche
   assert.equal(app.rowOf('a').firstElementChild.style.transform, 'translateX(100%)', 'la ligne finit de glisser');
   assert.ok(!app.store.has('monmemo-journal'), '« ✓ Fait » reste visible un moment avant que la tâche soit faite');
-  app.runTimer(1000);
+  app.runTimer(500);
   for (let i = 0; i < 5; i++) await tick();
   assert.equal(stored(app).find(t => t.id === 'a').done, true);
   assert.ok(app.html().includes('Fait : Tâche a') && app.html().includes('data-act="undo"'));
@@ -629,8 +700,17 @@ await test('répétée : l’écran dit que les réglages valent pour toute la s
   await app.press('home');
   await app.press('open', undefined, 'b');
   assert.ok(!app.html().includes('toute la série'));
-  await app.press('f-post');
-  assert.ok(!app.dlg().includes('cette fois'));
+  assert.ok(!app.html().includes('data-act="f-post"'), 'une tâche à une date se reporte avec « Jour » et « Heure »');
+});
+await test('écran d’une tâche existante : Supprimer et Fait dans la barre du bas, absente d’une nouvelle tâche', async () => {
+  const app = await startApp({ stored: recTask() });
+  await app.press('open', undefined, 'b');
+  const bar = app.html().split('class="abar"')[1];
+  assert.ok(bar.includes('data-act="f-del"') && bar.includes('data-act="f-done"'));
+  assert.ok(remIds(app.html()).length === 1 && app.html().includes('data-act="rem-day"'), 'jour et heure visibles dès l’ouverture');
+  await app.press('home');
+  await app.press('new');
+  assert.ok(!app.html().includes('class="abar"'));
 });
 // ---------- Journal des actions ----------
 await test('journal : « Fait » dans la liste puis « Annuler » sont enregistrés, avec le titre', async () => {
@@ -709,6 +789,7 @@ await test('journal : « Enregistrer » sans rien changer n’écrit pas de lign
   const app = await startApp({ stored: JSON.stringify({ version: 1, tasks: [{ id: 'a', title: 'Tâche a', note: 'Une note', done: false, rem: [{ id: 'r', at }], rec: null }] }) });
   await app.press('open', undefined, 'a');
   app.el('fTitle').value = 'Tâche a';
+  await app.press('note');
   app.el('fNote').value = 'Une note';
   await app.press('save');
   assert.ok(!app.store.has('monmemo-journal'));
@@ -745,6 +826,14 @@ await test('page : les marges des barres du téléphone passent par --st et --sb
   const css = src('index.html').replace(/\/\*[\s\S]*?\*\//g, '').replace(/:root\{--st:[^}]*\}/, '');
   assert.ok(/--st:max\(env\(safe-area-inset-top,0px\),var\(--safe-area-inset-top,0px\)\)/.test(src('index.html')));
   assert.ok(!/env\(safe-area-inset/.test(css), 'env(safe-area-inset-…) utilisé directement');
+});
+await test('page : l’en-tête figé et le texte qui défile restent hors des barres du téléphone', async () => {
+  // Bugs : l'en-tête « ← Tâche » se figeait à 0, à moitié caché sous la bande de l'heure ;
+  // les tâches défilaient derrière les boutons de navigation, sans fond.
+  const css = src('index.html');
+  assert.ok(/\.bar\{[^}]*position:sticky;top:var\(--st\)/.test(css), 'en-tête figé sous la barre de l’heure');
+  assert.ok(/body::before\{[^}]*top:0;[^}]*height:var\(--st\);background:var\(--bg\)/.test(css), 'bande opaque en haut');
+  assert.ok(/body::after\{[^}]*bottom:0;[^}]*height:var\(--sb\);background:var\(--bg\)/.test(css), 'bande opaque en bas');
 });
 
 console.log(`\n${n} tests réussis`);
