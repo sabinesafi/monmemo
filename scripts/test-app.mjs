@@ -56,7 +56,7 @@ async function startApp({ stored = null, getFails = false, pending = [], deliver
     Math, Date, Intl, String, Number, Array, Object, JSON, Set, Map, Promise, Error, RegExp,
     console: { log() {}, warn() {}, error() {} },
     setTimeout: (fn, ms) => timers.push({ fn, ms }), clearTimeout: id => { if (timers[id - 1]) timers[id - 1].cleared = true; }, setInterval: () => 0,
-    scrollTo: (x, y) => log.scroll.push(y),
+    scrollY: 0, scrollTo: (x, y) => { log.scroll.push(y); ctx.scrollY = y; },
     Capacitor: { isNativePlatform: () => true },
     capacitorPreferences: { Preferences },
     capacitorLocalNotifications: { LocalNotifications },
@@ -107,7 +107,7 @@ async function startApp({ stored = null, getFails = false, pending = [], deliver
     for (let i = 0; i < 5; i++) await tick();
   }
   const journalEntries = () => JSON.parse(store.get('monmemo-journal')).entries;
-  return { log, store, notif, journalEntries, documents, importBackup, press, handlersChange, fail, winHandlers, el, pointer, rowOf, runTimer, waiting, change, html: () => el('view').innerHTML + el('toast').innerHTML, dlg: () => el('dlg').innerHTML };
+  return { log, store, notif, journalEntries, documents, importBackup, press, handlersChange, fail, winHandlers, el, pointer, rowOf, runTimer, waiting, change, html: () => el('view').innerHTML + el('toast').innerHTML, dlg: () => el('dlg').innerHTML, scrollY: () => ctx.scrollY, setScroll: y => { ctx.scrollY = y; } };
 }
 
 let n = 0;
@@ -593,13 +593,22 @@ await test('répétée : « Toute la série » supprime la tâche', async () => 
   assert.deepEqual(stored(app).map(t => t.id), ['b']);
   assert.deepEqual(app.journalEntries().map(e => e.a + '/' + e.src), ['supprimer/ecran-tache']);
 });
-await test('l’écran d’une tâche s’ouvre en haut, même si la liste était défilée', async () => {
+await test('défilement : l’écran d’une tâche s’ouvre en haut, et la liste retrouve sa position au retour', async () => {
   const app = await startApp({ stored: recTask() });
+  app.setScroll(600); // liste défilée
   await app.press('open', undefined, 'r');
-  assert.deepEqual(app.log.scroll, [0]);
+  assert.equal(app.scrollY(), 0, 'tâche ouverte en haut');
+  app.setScroll(0); // en haut de l'écran de la tâche
   await app.press('home');
+  assert.equal(app.scrollY(), 600, 'retour à la liste : même position qu’avant');
+  app.setScroll(250);
   await app.press('new');
-  assert.deepEqual(app.log.scroll, [0, 0]);
+  assert.equal(app.scrollY(), 0, 'nouvelle tâche : en haut');
+  await app.press('home');
+  assert.equal(app.scrollY(), 250);
+  app.setScroll(400);
+  await app.press('check', undefined, 'b'); // une action dans la liste ne fait pas défiler
+  assert.equal(app.scrollY(), 400);
 });
 await test('non répétée : « Supprimer » ne propose pas de choix d’occurrence', async () => {
   const app = await startApp({ stored: recTask() });

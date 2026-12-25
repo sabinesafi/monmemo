@@ -266,8 +266,7 @@ function askDelete(t, src) {
   if (src === 'appui-long') return doDelete(t.id, src);
   st.dlg = { k: 'del', id: t.id }; return paint();
 }
-// L'écran d'une tâche s'ouvre toujours en haut, même si la liste était défilée.
-function openTask(t) { draft = toDraft(t); st.view = 'edit'; st.dlg = null; st.menu = false; render(); scrollTo(0, 0); }
+function openTask(t) { draft = toDraft(t); st.view = 'edit'; st.dlg = null; st.menu = false; render(); }
 
 // ---------- Écrans ----------
 function homeHtml() {
@@ -437,9 +436,16 @@ function paint() {
   q('menu').innerHTML = st.menu ? `<div class="menu"><button data-act="done-view">Tâches faites (${data.tasks.filter(t => t.done).length})</button><button data-act="export">Exporter mes données</button><button data-act="export-journal">Exporter le journal</button><button data-act="import">Importer une sauvegarde</button><button data-act="autos">Restaurer une copie automatique</button></div>` : '';
   q('toast').innerHTML = st.toast ? `<div class="ts"><span>${esc(st.toast.msg)}</span>${st.toast.undo ? '<button data-act="undo">Annuler</button>' : ''}</div>` : '';
 }
+// Défilement (choix de Sabine) : un autre écran (tâche, tâches faites) s'ouvre toujours en haut ;
+// en revenant à la liste, on retrouve la position où elle était.
+let shownView = 'home', listScroll = 0;
 function render() {
   data.tasks.forEach(t => MM.norm(t, now()));
+  const changed = st.view !== shownView;
+  if (changed && shownView === 'home') listScroll = scrollY;
   document.getElementById('view').innerHTML = st.view === 'edit' ? editHtml() : st.view === 'done' ? doneHtml() : homeHtml();
+  if (changed) scrollTo(0, st.view === 'home' ? listScroll : 0);
+  shownView = st.view;
   paint();
 }
 
@@ -518,7 +524,7 @@ document.addEventListener('click', e => {
   if (a === 'veil' && e.target !== b) return;
   switch (a) {
     case 'menu': st.menu = !st.menu; return paint();
-    case 'new': draft = toDraft(null); st.view = 'edit'; render(); scrollTo(0, 0); document.getElementById('fTitle').focus(); return;
+    case 'new': draft = toDraft(null); st.view = 'edit'; render(); document.getElementById('fTitle').focus(); return;
     case 'open': return t && openTask(t);
     case 'check': return t && doDone(t, 'liste');
     case 'home': st.view = 'home'; return render();

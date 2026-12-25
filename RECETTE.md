@@ -276,6 +276,8 @@ Créer une tâche « Test série » répétée tous les jours, à une heure qui 
       (« occurrence ») et le rappel suivant (« vers »).
 - [ ] 19.7 Dans une liste assez longue pour défiler, descendre tout en bas et ouvrir la dernière tâche :
       l'écran de la tâche s'ouvre **en haut** (on voit « ← Tâche » et le titre). Même chose avec le bouton +.
+- [ ] 19.8 Toujours avec la liste défilée vers le bas : ouvrir une tâche, puis revenir à la liste
+      (← ou bouton retour du téléphone) : la liste est **au même endroit** qu'avant, pas tout en haut.
 
 ### 20. Liste des tâches : « En attente », note, report, balayage
 
