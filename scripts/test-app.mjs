@@ -96,6 +96,8 @@ async function startApp({ stored = null, getFails = false, pending = [], deliver
   const rows = {};
   const rowOf = id => rows[id] || (rows[id] = { dataset: { lp: id }, offsetWidth: 400, firstElementChild: { style: {} } });
   const pointer = (type, id, x = 0, y = 0) => handlers[type]({ clientX: x, clientY: y, target: { closest: sel => sel === '[data-lp]' ? rowOf(id) : null } });
+  // Simule un appui sur le rond de la tâche id, dans sa ligne.
+  const check = id => { const b = { dataset: { act: 'check', id }, closest: sel => sel === '.sw' ? rowOf(id) : null }; handlers.click({ target: { closest: () => b } }); };
   // Lance le dernier minuteur de cette durée (ms), comme si le temps avait passé.
   const waiting = ms => timers.filter(x => x.ms === ms && !x.cleared);
   const runTimer = ms => { const t = waiting(ms).pop(); assert.ok(t, 'minuteur de ' + ms + ' ms attendu'); t.cleared = true; t.fn(); };
@@ -107,7 +109,7 @@ async function startApp({ stored = null, getFails = false, pending = [], deliver
     for (let i = 0; i < 5; i++) await tick();
   }
   const journalEntries = () => JSON.parse(store.get('monmemo-journal')).entries;
-  return { log, store, notif, journalEntries, documents, importBackup, press, handlersChange, fail, winHandlers, el, pointer, rowOf, runTimer, waiting, change, html: () => el('view').innerHTML + el('toast').innerHTML, dlg: () => el('dlg').innerHTML, scrollY: () => ctx.scrollY, setScroll: y => { ctx.scrollY = y; } };
+  return { log, store, notif, journalEntries, documents, importBackup, press, check, handlersChange, fail, winHandlers, el, pointer, rowOf, runTimer, waiting, change, html: () => el('view').innerHTML + el('toast').innerHTML, dlg: () => el('dlg').innerHTML, scrollY: () => ctx.scrollY, setScroll: y => { ctx.scrollY = y; } };
 }
 
 let n = 0;
@@ -473,7 +475,7 @@ await test('note : repliée à l’ouverture, un appui l’ouvre, et replier gar
   assert.ok(app.html().includes('id="fNote"'));
   app.el('fNote').value = 'Première ligne\nDeuxième';
   await app.press('note');
-  assert.ok(app.html().includes('<b>Note</b> : Première ligne …') && !app.html().includes('id="fNote"'));
+  assert.ok(app.html().includes('<span class="full">Première ligne\nDeuxième</span>') && !app.html().includes('id="fNote"'), 'toutes les lignes, sans champ');
   app.el('fNote').value = 'valeur périmée';
   await app.press('save');
   assert.equal(savedTask(app).note, 'Première ligne\nDeuxième', 'note repliée : enregistrée sans être relue');
@@ -590,6 +592,19 @@ await test('balayage vers la droite au-delà de 40 % : la tâche est faite, « A
   await app.press('undo');
   assert.equal(stored(app).find(t => t.id === 'a').done, false);
 });
+await test('rond coché dans la liste : même animation que le balayage, et un double appui ne compte qu’une fois', async () => {
+  const app = await startApp({ stored: JSON.stringify({ version: 1, tasks: [{ id: 'r', title: 'Répétée', done: false, rem: [], rec: { type: 'daily', time: '23:59' }, base: null, next: null }] }) });
+  const next = () => JSON.parse(app.store.get('monmemo')).tasks[0].next;
+  const before = next();
+  app.check('r'); app.check('r');
+  assert.equal(app.rowOf('r').firstElementChild.style.transform, 'translateX(100%)');
+  assert.equal(next(), before, '« ✓ Fait » reste visible un moment avant que la tâche soit faite');
+  assert.equal(app.waiting(500).length, 1);
+  app.runTimer(500);
+  await tick();
+  assert.equal(new Date(next()).getDate(), new Date(before + 864e5).getDate(), 'une seule occurrence faite');
+  assert.deepEqual(app.journalEntries().map(e => e.a + '/' + e.src), ['fait/liste']);
+});
 await test('balayage trop court : la ligne revient à sa place, rien n’est fait', async () => {
   const app = await startApp({ stored: twoTasks() });
   app.pointer('pointerdown', 'a', 10, 100);
@@ -702,15 +717,15 @@ await test('répétée : l’écran dit que les réglages valent pour toute la s
   assert.ok(!app.html().includes('toute la série'));
   assert.ok(!app.html().includes('data-act="f-post"'), 'une tâche à une date se reporte avec « Jour » et « Heure »');
 });
-await test('écran d’une tâche existante : Supprimer et Fait dans la barre du bas, absente d’une nouvelle tâche', async () => {
+await test('écran d’une tâche existante : Supprimer et Marquer comme faite en fin de page, absents d’une nouvelle tâche', async () => {
   const app = await startApp({ stored: recTask() });
   await app.press('open', undefined, 'b');
-  const bar = app.html().split('class="abar"')[1];
+  const bar = app.html().split('class="links"')[1];
   assert.ok(bar.includes('data-act="f-del"') && bar.includes('data-act="f-done"'));
   assert.ok(remIds(app.html()).length === 1 && app.html().includes('data-act="rem-day"'), 'jour et heure visibles dès l’ouverture');
   await app.press('home');
   await app.press('new');
-  assert.ok(!app.html().includes('class="abar"'));
+  assert.ok(!app.html().includes('class="links"'));
 });
 // ---------- Journal des actions ----------
 await test('journal : « Fait » dans la liste puis « Annuler » sont enregistrés, avec le titre', async () => {

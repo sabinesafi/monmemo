@@ -42,14 +42,15 @@ Les tâches de test commencent toutes par « Test » pour les reconnaître.
       Le message « Tâche créée » apparaît et la tâche est dans « En attente », en violet.
 - [ ] 3.3 Ouvrir « Test retard », changer le titre en « Test retard 2 », ajouter une note › Enregistrer.
       La liste montre le nouveau titre et, en petit dessous, la première ligne de la note.
-- [ ] 3.4 Cocher le rond à gauche de « Test retard 2 » : elle disparaît de la liste,
+- [ ] 3.4 Cocher le rond à gauche de « Test retard 2 » : la ligne glisse vers la droite et « ✓ Fait »
+      s'affiche environ une demi-seconde, comme pour un balayage (20.6). Puis elle disparaît de la liste,
       un message « Fait : … » s'affiche avec « Annuler ».
       Appuyer sur « Annuler » (dans les 5 secondes) : la tâche revient.
 - [ ] 3.5 La cocher à nouveau. Menu ⋮ › « Tâches faites » : elle y est.
       Appuyer sur « Rouvrir » : elle revient dans la liste principale.
 - [ ] 3.6 Dans la liste, sous « Test retard 2 » : « Autre… » › « Dans 1 heure » :
       elle passe dans « À venir », à l'heure prévue.
-- [ ] 3.7 Ouvrir « Test retard 2 » › « Supprimer » › confirmer :
+- [ ] 3.7 Ouvrir « Test retard 2 » › « Supprimer la tâche » › confirmer :
       elle disparaît, avec « Annuler » proposé. Ne pas annuler.
 - [ ] 3.8 Bouton + : seulement deux choix, « À une date » et « Répéter » (plus de « Aucun »).
       Revenir à la liste : plus de section « Sans rappel ».
@@ -223,13 +224,13 @@ automatiquement quand l'appli est réinstallée, ou sur un nouveau téléphone.
 - [ ] 16.8 La croix ✕ (en haut à gauche) revient à la liste sans rien enregistrer. « Enregistrer » est en haut
       à droite et reste visible quand on fait défiler l'écran ou que le clavier est ouvert.
 - [ ] 16.9 « Ajouter une note » (sous le titre) : un appui ouvre le champ et le clavier. Écrire deux lignes,
-      appuyer sur « Note » : elle se replie et montre la première ligne avec « … ». Enregistrer, rouvrir
-      la tâche : la note est repliée, et complète quand on l'ouvre.
-- [ ] 16.10 Ouvrir une tâche à une date : « Jour » et « Heure » sont visibles tout de suite, et une barre fixe
-      en bas propose « Supprimer » et « ✓ Fait », au-dessus des boutons du téléphone. Changer le jour ›
-      « Enregistrer » : la tâche est reportée. Pour une tâche répétée, la barre a aussi « Reporter ».
+      appuyer sur « Note » : le champ se referme et la note s'affiche **en entier** (toutes les lignes). Enregistrer,
+      rouvrir la tâche : la note est affichée en entier, et « Modifier » ouvre le champ.
+- [ ] 16.10 Ouvrir une tâche à une date : « Jour » et « Heure » sont visibles tout de suite. Tout en bas de la page,
+      deux liens gris discrets : « Marquer comme faite » et « Supprimer la tâche ». Ils ne restent pas fixés à l'écran.
+      Changer le jour › « Enregistrer » : la tâche est reportée.
 - [ ] 16.11 Sur une tâche existante, toucher le titre puis la note : avec le clavier ouvert, le champ
-      où l'on écrit reste visible (la barre du bas ne le cache pas).
+      où l'on écrit reste visible, et rien ne s'affiche juste au-dessus du clavier.
 
 ### 17. Appui long sur une tâche
 
@@ -277,9 +278,9 @@ Créer une tâche « Test série » répétée tous les jours, à une heure qui 
       « Occurrence supprimée. Prochain rappel : demain … ». Elle n'apparaît pas dans « Tâches faites ».
       « Annuler » remet le rappel d'aujourd'hui.
 - [ ] 19.3 Ouvrir « Test série » : sous la fréquence, une phrase dit que les réglages valent pour toute la série.
-      Toucher « Reporter » : en haut de la fenêtre qui s'ouvre, le titre est « Reporter cette fois », avec une phrase
+      Toucher « Reporter seulement cette fois » : en haut de la fenêtre qui s'ouvre, le titre est « Reporter cette fois », avec une phrase
       qui dit que seul ce rappel bouge et que les suivants ne changent pas.
-- [ ] 19.4 Ouvrir « Test série » › « Supprimer » : la même fenêtre qu'en 19.1. « Toute la série » supprime la tâche,
+- [ ] 19.4 Ouvrir « Test série » › « Supprimer la tâche » : la même fenêtre qu'en 19.1. « Toute la série » supprime la tâche,
       avec « Supprimée : (titre de la tâche) Annuler ».
 - [ ] 19.5 Pour une tâche non répétée, « Supprimer » fonctionne comme avant (17.4, et la fenêtre
       « Supprimer cette tâche ? » depuis l'écran de la tâche).

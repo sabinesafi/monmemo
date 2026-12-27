@@ -348,25 +348,29 @@ function editHtml() {
     ${r.type === 'mdate' ? `<div class="inl">Le <input type="number" id="rDay" min="1" max="31" value="${r.day}" aria-label="Jour du mois"> de chaque mois</div>` : ''}
     <label class="fl" for="rTime">Heure <span class="opt">vide = 9h</span></label><input type="time" id="rTime" value="${r.time}">
     <p class="prev">${esc(MM.recLabel(r))}<br>Prochain rappel : <b>${nx ? when(nx) : '—'}</b></p>
-    ${t && t.rec && !t.done ? '<p class="hint">Ces réglages valent pour toute la série. Pour changer seulement le prochain rappel : « Reporter ».</p>' : ''}`;
+    ${t && t.rec && !t.done ? '<p class="hint">Ces réglages valent pour toute la série. Pour changer seulement le prochain rappel : « Reporter seulement cette fois ».</p>' : ''}`;
   const remH = d.rems.map((x, i) => remHtml(x, i, d.rems.length)).join('')
     + `<div class="chips"><button class="chip" data-act="add-rem">+ Ajouter un autre rappel</button></div>`;
-  // Barre du bas d'une tâche existante. « Reporter » seulement pour une tâche répétée (ce rappel-ci, pas la série) :
+  // « Marquer comme faite » et « Supprimer » : rarement utilisés ici, donc de simples liens gris en fin de page,
+  // impossibles à confondre avec « Enregistrer » (choix de Sabine). « Reporter » seulement pour une tâche répétée :
   // une tâche à une date se reporte avec les boutons « Jour » et « Heure ».
   const post = t && !t.done && !!t.rec;
-  return `<div class="bar"><button class="icon" data-act="home" aria-label="Annuler">✕</button><h2>${d.id ? 'Tâche' : 'Nouvelle tâche'}</h2><button class="btn ${post ? 'soft' : 'pri'}" data-act="save">Enregistrer</button></div>
+  return `<div class="bar"><button class="icon" data-act="home" aria-label="Annuler">✕</button><h2>${d.id ? 'Tâche' : 'Nouvelle tâche'}</h2><button class="btn pri" data-act="save">Enregistrer</button></div>
   <div class="form">
   <label class="fl" for="fTitle">Titre</label><input id="fTitle" value="${esc(d.title)}" placeholder="Appeler le notaire" autocomplete="off" enterkeyhint="done">${d.err ? '<p class="err">Le titre est obligatoire.</p>' : ''}
   ${noteHtml(d)}
   <p class="fl">Rappels</p><div class="seg">${[['rem', 'À une date'], ['rec', 'Répéter']].map(([v, l]) => `<button data-act="mode" data-v="${v}" aria-pressed="${d.mode === v}">${l}</button>`).join('')}</div>
   ${d.mode === 'rem' ? remH : recH}
-  </div>${t && !t.done ? `<div class="abar"><button class="btn ghost danger" data-act="f-del">Supprimer</button><button class="btn ok" data-act="f-done">✓ Fait</button>${post ? '<button class="btn pri" data-act="f-post">Reporter</button>' : ''}</div>` : ''}`;
+  ${post ? '<div class="chips"><button class="btn" data-act="f-post">Reporter seulement cette fois</button></div>' : ''}
+  ${t && !t.done ? '<div class="links"><button data-act="f-done">Marquer comme faite</button><button data-act="f-del">Supprimer la tâche</button></div>' : ''}
+  </div>`;
 }
-// La note, rarement utilisée, est repliée sur une ligne ; un appui l'ouvre ou la referme.
+// La note, rarement modifiée : son texte entier est affiché, et un appui ouvre le champ. Sans note : une seule ligne.
 function noteHtml(d) {
-  const line = MM.noteLine(d.note);
-  const label = d.noteOpen ? '<b>Note</b>' : line ? `<b>Note</b> : ${esc(line)}` : '<b>Ajouter une note</b>';
-  return `<button class="fold" data-act="note" aria-expanded="${d.noteOpen}"><span>${label}</span><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>${d.noteOpen ? `<textarea id="fNote" rows="3" aria-label="Note">${esc(d.note)}</textarea>` : ''}`;
+  const chevron = '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>';
+  const text = d.note.trim();
+  if (!d.noteOpen && text) return `<button class="fold" data-act="note" aria-expanded="false"><b>Note</b><span class="mod">Modifier</span><span class="full">${esc(text)}</span></button>`;
+  return `<button class="fold" data-act="note" aria-expanded="${d.noteOpen}"><b>${d.noteOpen ? 'Note' : 'Ajouter une note'}</b>${chevron}</button>${d.noteOpen ? `<textarea id="fNote" rows="3" aria-label="Note">${esc(d.note)}</textarea>` : ''}`;
 }
 // « Autre heure… » : l'horloge d'Android, posée (invisible) sur le bouton. Affiche l'heure si elle n'a pas de bouton.
 function otherTimeHtml(id, time) {
@@ -557,7 +561,10 @@ document.addEventListener('click', e => {
     case 'menu': st.menu = !st.menu; return paint();
     case 'new': draft = toDraft(null); st.view = 'edit'; render(); document.getElementById('fTitle').focus(); return;
     case 'open': return t && openTask(t);
-    case 'check': return t && doDone(t, 'liste');
+    case 'check': {
+      const li = b.closest('.sw');
+      return t && (li ? slideDone(t, li.firstElementChild, 'liste') : doDone(t, 'liste'));
+    }
     case 'home': st.view = 'home'; return render();
     case 'done-view': st.menu = false; st.view = 'done'; return render();
     case 'reopen': {
@@ -640,7 +647,18 @@ document.addEventListener('change', e => {
 //   (MM.swipeDone), la tâche est faite. Un geste surtout vertical reste un défilement (MM.swipeKind).
 // Les boutons de la ligne (case ronde, « Supprimer », boutons de report) ne lancent aucun geste.
 const LONG_PRESS = 500, MOVE_TOLERANCE = 10; // ms ; pixels (au-delà, c'est un défilement ou un balayage)
-const SWIPE_HOLD = 500; // ms : temps pendant lequel « ✓ Fait » reste visible après le lâcher
+const SWIPE_HOLD = 500; // ms : temps pendant lequel « ✓ Fait » reste visible après le lâcher (ou après l'appui sur le rond)
+// Fait glisser la ligne (el) jusqu'au bout : « ✓ Fait » reste affiché un moment, puis la tâche est faite et quitte
+// la liste. Même animation pour le balayage et pour le rond. Un deuxième appui pendant l'animation ne compte pas
+// (sinon une tâche répétée serait faite deux fois).
+const sliding = new Set();
+function slideDone(t, el, src) {
+  if (sliding.has(t.id)) return;
+  sliding.add(t.id);
+  el.style.transition = 'transform .3s';
+  el.style.transform = 'translateX(100%)';
+  setTimeout(() => { sliding.delete(t.id); const x = byId(t.id); if (x && !x.done) doDone(x, src); }, SWIPE_HOLD);
+}
 let pressTimer = null, pressStart = null, swallowClick = false, swipe = null;
 const cancelPress = () => { clearTimeout(pressTimer); pressTimer = null; };
 // Remet la ligne balayée à sa place (glissement animé par la transition CSS).
@@ -675,11 +693,8 @@ document.addEventListener('pointerup', () => {
   swallowClick = true; // le relâchement d'un balayage n'ouvre pas la tâche
   const t = byId(swipe.id), done = MM.swipeDone(swipe.dx, swipe.li.offsetWidth);
   if (!done || !t || t.done) return dropSwipe();
-  // La ligne finit de glisser et « ✓ Fait » reste affiché un moment, puis la tâche quitte la liste.
   const el = swipe.el; swipe = null;
-  el.style.transition = 'transform .3s';
-  el.style.transform = 'translateX(100%)';
-  setTimeout(() => { const x = byId(t.id); if (x && !x.done) doDone(x, 'balayage'); }, SWIPE_HOLD);
+  slideDone(t, el, 'balayage');
 });
 document.addEventListener('pointercancel', () => { cancelPress(); dropSwipe(); swallowClick = false; });
 document.addEventListener('contextmenu', e => { if (e.target.closest('[data-lp]')) e.preventDefault(); });
