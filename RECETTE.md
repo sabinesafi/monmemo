@@ -50,7 +50,7 @@ Les tâches de test commencent toutes par « Test » pour les reconnaître.
       Appuyer sur « Rouvrir » : elle revient dans la liste principale.
 - [ ] 3.6 Dans la liste, sous « Test retard 2 » : « Autre… » › « Dans 1 heure » :
       elle passe dans « À venir », à l'heure prévue.
-- [ ] 3.7 Ouvrir « Test retard 2 » › « Supprimer la tâche » › confirmer :
+- [ ] 3.7 Ouvrir « Test retard 2 » › ⋮ › « Supprimer la tâche » › confirmer :
       elle disparaît, avec « Annuler » proposé. Ne pas annuler.
 - [ ] 3.8 Bouton + : seulement deux choix, « À une date » et « Répéter » (plus de « Aucun »).
       Revenir à la liste : plus de section « Sans rappel ».
@@ -226,9 +226,9 @@ automatiquement quand l'appli est réinstallée, ou sur un nouveau téléphone.
 - [ ] 16.9 « Ajouter une note » (sous le titre) : un appui ouvre le champ et le clavier. Écrire deux lignes,
       appuyer sur « Note » : le champ se referme et la note s'affiche **en entier** (toutes les lignes). Enregistrer,
       rouvrir la tâche : la note est affichée en entier, et « Modifier » ouvre le champ.
-- [ ] 16.10 Ouvrir une tâche à une date : « Jour » et « Heure » sont visibles tout de suite. Tout en bas de la page,
-      deux liens gris discrets : « Marquer comme faite » et « Supprimer la tâche ». Ils ne restent pas fixés à l'écran.
-      Changer le jour › « Enregistrer » : la tâche est reportée.
+- [ ] 16.10 Ouvrir une tâche à une date : « Jour » et « Heure » sont visibles tout de suite. Le menu ⋮ (en haut à droite)
+      propose « Marquer comme faite » et « Supprimer la tâche » ; un appui à côté le referme sans rien faire d'autre,
+      et sans perdre ce qui a été saisi. Une nouvelle tâche n'a pas de menu ⋮. Changer le jour › « Enregistrer » : la tâche est reportée.
 - [ ] 16.11 Sur une tâche existante, toucher le titre puis la note : avec le clavier ouvert, le champ
       où l'on écrit reste visible, et rien ne s'affiche juste au-dessus du clavier.
 
@@ -280,7 +280,7 @@ Créer une tâche « Test série » répétée tous les jours, à une heure qui 
 - [ ] 19.3 Ouvrir « Test série » : sous la fréquence, une phrase dit que les réglages valent pour toute la série.
       Toucher « Reporter seulement cette fois » : en haut de la fenêtre qui s'ouvre, le titre est « Reporter cette fois », avec une phrase
       qui dit que seul ce rappel bouge et que les suivants ne changent pas.
-- [ ] 19.4 Ouvrir « Test série » › « Supprimer la tâche » : la même fenêtre qu'en 19.1. « Toute la série » supprime la tâche,
+- [ ] 19.4 Ouvrir « Test série » › ⋮ › « Supprimer la tâche » : la même fenêtre qu'en 19.1. « Toute la série » supprime la tâche,
       avec « Supprimée : (titre de la tâche) Annuler ».
 - [ ] 19.5 Pour une tâche non répétée, « Supprimer » fonctionne comme avant (17.4, et la fenêtre
       « Supprimer cette tâche ? » depuis l'écran de la tâche).

@@ -351,26 +351,26 @@ function editHtml() {
     ${t && t.rec && !t.done ? '<p class="hint">Ces réglages valent pour toute la série. Pour changer seulement le prochain rappel : « Reporter seulement cette fois ».</p>' : ''}`;
   const remH = d.rems.map((x, i) => remHtml(x, i, d.rems.length)).join('')
     + `<div class="chips addrem"><button class="chip" data-act="add-rem">+ Ajouter un autre rappel</button></div>`;
-  // « Marquer comme faite » et « Supprimer » : rarement utilisés ici, donc de simples liens gris en fin de page,
+  // « Marquer comme faite » et « Supprimer » : rarement utilisés ici, donc rangés dans le menu ⋮ (menuHtml),
   // impossibles à confondre avec « Enregistrer » (choix de Sabine). « Reporter » seulement pour une tâche répétée :
   // une tâche à une date se reporte avec les boutons « Jour » et « Heure ».
   const post = t && !t.done && !!t.rec;
-  return `<div class="bar"><button class="icon" data-act="home" aria-label="Annuler">✕</button><h2>${d.id ? 'Tâche' : 'Nouvelle tâche'}</h2><button class="btn pri" data-act="save">Enregistrer</button></div>
+  return `<div class="bar"><button class="icon" data-act="home" aria-label="Annuler">✕</button><h2>${d.id ? 'Tâche' : 'Nouvelle tâche'}</h2><button class="btn pri" data-act="save">Enregistrer</button>${t && !t.done ? '<button class="icon" data-act="menu" aria-label="Autres actions">⋮</button>' : ''}</div>
   <div class="form">
   <label class="fl" for="fTitle">Titre</label><input id="fTitle" value="${esc(d.title)}" placeholder="Appeler le notaire" autocomplete="off" enterkeyhint="done">${d.err ? '<p class="err">Le titre est obligatoire.</p>' : ''}
   ${noteHtml(d)}
   <p class="fl">Rappels</p><div class="seg">${[['rem', 'À une date'], ['rec', 'Répéter']].map(([v, l]) => `<button data-act="mode" data-v="${v}" aria-pressed="${d.mode === v}">${l}</button>`).join('')}</div>
   ${d.mode === 'rem' ? remH : recH}
   ${post ? '<div class="chips"><button class="btn" data-act="f-post">Reporter seulement cette fois</button></div>' : ''}
-  ${t && !t.done ? '<div class="links"><button data-act="f-done">Marquer comme faite</button><button data-act="f-del">Supprimer la tâche</button></div>' : ''}
   </div>`;
 }
+// Dessine une icône au trait à partir de ses tracés SVG.
+const icon = paths => `<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
 // La note, rarement modifiée : son texte entier est affiché, et un appui ouvre le champ. Sans note : une seule ligne.
 function noteHtml(d) {
-  const chevron = '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>';
   const text = d.note.trim();
   if (!d.noteOpen && text) return `<button class="fold" data-act="note" aria-expanded="false"><b>Note</b><span class="mod">Modifier</span><span class="full">${esc(text)}</span></button>`;
-  return `<button class="fold" data-act="note" aria-expanded="${d.noteOpen}"><b>${d.noteOpen ? 'Note' : 'Ajouter une note'}</b>${chevron}</button>${d.noteOpen ? `<textarea id="fNote" rows="3" aria-label="Note">${esc(d.note)}</textarea>` : ''}`;
+  return `<button class="fold" data-act="note" aria-expanded="${d.noteOpen}"><b>${d.noteOpen ? 'Note' : 'Ajouter une note'}</b>${icon('<path d="M6 9l6 6 6-6"/>')}</button>${d.noteOpen ? `<textarea id="fNote" rows="3" aria-label="Note">${esc(d.note)}</textarea>` : ''}`;
 }
 // « Autre heure… » : l'horloge d'Android, posée (invisible) sur le bouton. Affiche l'heure si elle n'a pas de bouton.
 function otherTimeHtml(id, time) {
@@ -465,10 +465,15 @@ function dlgHtml() {
 
 // Affiche le message tout de suite (paint), sans attendre le prochain rafraîchissement de l'écran.
 function toast(msg, undo) { st.toast = { msg, undo }; clearTimeout(toastTimer); toastTimer = setTimeout(() => { st.toast = null; paint(); }, 5000); paint(); }
+// Menu ⋮ : sur l'écran d'une tâche, les deux actions rares ; sur la liste, les tâches faites et les sauvegardes.
+function menuHtml() {
+  if (st.view === 'edit') return `<div class="menu"><button data-act="f-done">${icon('<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.8"/>')}Marquer comme faite</button><button data-act="f-del">${icon('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>')}Supprimer la tâche</button></div>`;
+  return `<div class="menu"><button data-act="done-view">Tâches faites (${data.tasks.filter(t => t.done).length})</button><button data-act="export">Exporter mes données</button><button data-act="export-journal">Exporter le journal</button><button data-act="import">Importer une sauvegarde</button><button data-act="autos">Restaurer une copie automatique</button></div>`;
+}
 function paint() {
   const q = id => document.getElementById(id);
   q('dlg').innerHTML = dlgHtml();
-  q('menu').innerHTML = st.menu ? `<div class="menu"><button data-act="done-view">Tâches faites (${data.tasks.filter(t => t.done).length})</button><button data-act="export">Exporter mes données</button><button data-act="export-journal">Exporter le journal</button><button data-act="import">Importer une sauvegarde</button><button data-act="autos">Restaurer une copie automatique</button></div>` : '';
+  q('menu').innerHTML = st.menu ? menuHtml() : '';
   q('toast').innerHTML = st.toast ? `<div class="ts"><span>${esc(st.toast.msg)}</span>${st.toast.undo ? '<button data-act="undo">Annuler</button>' : ''}</div>` : '';
 }
 // Défilement (choix de Sabine) : un autre écran (tâche, tâches faites) s'ouvre toujours en haut ;
@@ -551,7 +556,7 @@ document.addEventListener('click', e => {
   if (swallowClick) { swallowClick = false; return; } // le relâchement qui suit un appui long ou un balayage n'ouvre pas la tâche
   const b = e.target.closest('[data-act]');
   if (st.armed && !b) { st.armed = null; render(); }
-  if (st.menu && !(b && b.closest('.menu')) && !(b && b.dataset.act === 'menu')) { st.menu = false; paint(); }
+  if (st.menu && !(b && b.closest('.menu')) && !(b && b.dataset.act === 'menu')) { st.menu = false; return paint(); } // l'appui à côté ferme le menu, sans rien déclencher dessous
   if (!b) return;
   const a = b.dataset.act, id = b.dataset.id, t = id && byId(id);
   // Après un appui long, le bouton « Supprimer » est affiché : tout autre appui le fait disparaître, sans rien faire d'autre.
@@ -594,11 +599,11 @@ document.addEventListener('click', e => {
       st.dlg = null; return render();
     }
     case 'del-rem': harvest(); draft.rems = draft.rems.filter(x => x.id !== id); if (draft.open === id) draft.open = null; return render();
-    case 'f-done': { const x = byId(draft.id); st.view = 'home'; return x && doDone(x, 'ecran-tache'); }
+    case 'f-done': { st.menu = false; const x = byId(draft.id); st.view = 'home'; return x && doDone(x, 'ecran-tache'); }
     case 'f-post': st.dlg = { k: 'post', id: draft.id, src: 'ecran-tache' }; return paint();
     case 'row-post': return t && doPostpone(t, b.dataset.v, null, MM.overAt(t, now()), 'liste');
     case 'row-post-c': if (t) { st.dlg = { k: 'post', id: t.id, src: 'liste' }; paint(); } return;
-    case 'f-del': { const x = byId(draft.id); return x && askDelete(x, 'ecran-tache'); }
+    case 'f-del': { st.menu = false; const x = byId(draft.id); return x && askDelete(x, 'ecran-tache'); }
     case 'post': { const g = st.dlg, x = byId(g.id); st.dlg = null; st.view = 'home'; return x && doPostpone(x, b.dataset.v, null, null, g.src); }
     case 'post-c': {
       const dd = document.getElementById('pD').value, hh = document.getElementById('pT').value || MM.DEFAULT_TIME;

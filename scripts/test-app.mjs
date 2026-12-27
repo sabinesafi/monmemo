@@ -84,9 +84,10 @@ async function startApp({ stored = null, getFails = false, pending = [], deliver
     handlers.click({ target: { closest: () => button } });
     for (let i = 0; i < 5; i++) await tick();
   }
-  // Simule un appui sur un bouton de l'appli (data-act).
+  // Simule un appui sur un bouton de l'appli (data-act), dans le menu ⋮ s'il y est affiché.
   async function press(act, v, id) {
-    const button = { dataset: { act, v, id }, closest: () => null };
+    const inMenu = String(el('menu').innerHTML).includes(`data-act="${act}"`);
+    const button = { dataset: { act, v, id }, closest: sel => sel === '.menu' && inMenu ? {} : null };
     handlers.click({ target: { closest: () => button } });
     for (let i = 0; i < 5; i++) await tick();
   }
@@ -717,15 +718,25 @@ await test('répétée : l’écran dit que les réglages valent pour toute la s
   assert.ok(!app.html().includes('toute la série'));
   assert.ok(!app.html().includes('data-act="f-post"'), 'une tâche à une date se reporte avec « Jour » et « Heure »');
 });
-await test('écran d’une tâche existante : Supprimer et Marquer comme faite en fin de page, absents d’une nouvelle tâche', async () => {
+await test('écran d’une tâche existante : Marquer comme faite et Supprimer dans le menu ⋮, absent d’une nouvelle tâche', async () => {
   const app = await startApp({ stored: recTask() });
+  const menu = () => app.el('menu').innerHTML;
   await app.press('open', undefined, 'b');
-  const bar = app.html().split('class="links"')[1];
-  assert.ok(bar.includes('data-act="f-del"') && bar.includes('data-act="f-done"'));
   assert.ok(remIds(app.html()).length === 1 && app.html().includes('data-act="rem-day"'), 'jour et heure visibles dès l’ouverture');
+  assert.ok(!app.html().includes('data-act="f-del"') && !app.html().includes('data-act="f-done"'));
+  await app.press('menu');
+  assert.ok(menu().includes('data-act="f-del"') && menu().includes('data-act="f-done"') && !menu().includes('export'));
+  await app.press('add-rem');
+  assert.ok(menu() === '' && remIds(app.html()).length === 1, 'un appui à côté ferme le menu sans actionner le bouton dessous');
+  await app.press('menu');
+  await app.press('f-del');
+  assert.ok(menu() === '' && app.dlg().includes('Supprimer cette tâche ?'), 'le menu se referme');
   await app.press('home');
   await app.press('new');
-  assert.ok(!app.html().includes('class="links"'));
+  assert.ok(!app.html().includes('data-act="menu"'));
+  await app.press('home');
+  await app.press('menu');
+  assert.ok(menu().includes('export') && !menu().includes('f-del'), 'le menu de la liste ne change pas');
 });
 // ---------- Journal des actions ----------
 await test('journal : « Fait » dans la liste puis « Annuler » sont enregistrés, avec le titre', async () => {

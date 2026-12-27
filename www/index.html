@@ -62,9 +62,6 @@ ul{list-style:none;margin:0;padding:0}
 .btn.pri{background:var(--pri);border-color:var(--pri);color:var(--on)}
 .btn.danger{color:var(--mu)}
 .form{padding:16px;display:grid;gap:8px}
-/* « Marquer comme faite » et « Supprimer la tâche » : liens discrets en fin de page. */
-.links{display:flex;justify-content:space-between;gap:12px;margin-top:22px}
-.links button{border:0;background:transparent;color:var(--mu);font-size:14px;min-height:44px;padding:0 4px;text-decoration:underline;text-underline-offset:3px}
 .fl{font-size:14px;font-weight:600;color:var(--mu);margin:10px 0 0}
 .opt{font-weight:400}
 input,select,textarea{font-size:16px;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:10px 12px;min-height:46px;width:100%}
@@ -116,6 +113,7 @@ textarea{resize:vertical}
 .sheet .btn{width:100%;text-align:left;border-radius:14px}
 .menu{position:fixed;top:calc(64px + var(--st));right:max(12px,calc(50vw - 268px));background:var(--bg);border:1px solid var(--line);border-radius:16px;box-shadow:0 10px 30px rgb(0 0 0/.18);z-index:9;display:grid;padding:6px;min-width:220px}
 .menu button{border:0;background:transparent;text-align:left;padding:12px 14px;border-radius:10px;min-height:44px}
+.menu svg{vertical-align:-4px;margin-right:12px;color:var(--mu)}
 .menu button:active{background:var(--card)}
 #toast{position:fixed;bottom:calc(100px + var(--sb));left:0;right:0;display:flex;justify-content:center;z-index:15;pointer-events:none;padding:0 16px}
 .ts{pointer-events:auto;background:light-dark(#25262b,#eceef2);color:light-dark(#fff,#15161a);border-radius:12px;padding:10px 14px;display:flex;gap:16px;align-items:center;max-width:528px;font-size:15px}
