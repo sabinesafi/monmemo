@@ -350,7 +350,7 @@ function editHtml() {
     <p class="prev">${esc(MM.recLabel(r))}<br>Prochain rappel : <b>${nx ? when(nx) : '—'}</b></p>
     ${t && t.rec && !t.done ? '<p class="hint">Ces réglages valent pour toute la série. Pour changer seulement le prochain rappel : « Reporter seulement cette fois ».</p>' : ''}`;
   const remH = d.rems.map((x, i) => remHtml(x, i, d.rems.length)).join('')
-    + `<div class="chips"><button class="chip" data-act="add-rem">+ Ajouter un autre rappel</button></div>`;
+    + `<div class="chips addrem"><button class="chip" data-act="add-rem">+ Ajouter un autre rappel</button></div>`;
   // « Marquer comme faite » et « Supprimer » : rarement utilisés ici, donc de simples liens gris en fin de page,
   // impossibles à confondre avec « Enregistrer » (choix de Sabine). « Reporter » seulement pour une tâche répétée :
   // une tâche à une date se reporte avec les boutons « Jour » et « Heure ».
