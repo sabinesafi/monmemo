@@ -56,8 +56,8 @@ Les tâches de test commencent toutes par « Test » pour les reconnaître.
       Revenir à la liste : plus de section « Sans rappel ».
 - [ ] 3.9 Bouton + › « Test répété », choisir « Répéter » › « Tous les jours »,
       heure : **dans 5 minutes** (retenir cette heure, elle resservira au point 4).
-      Avant d'enregistrer, le résumé « Tous les jours à …h… » et
-      « Prochain rappel : Aujourd'hui … » s'affichent.
+      Avant d'enregistrer, la bulle violette dit « Tous les jours à …h… », « Prochain rappel »
+      et « Aujourd'hui … » en grand.
       Enregistrer : la tâche est dans « À venir » avec ↻.
 
 ### 4. Notifications
@@ -204,12 +204,13 @@ automatiquement quand l'appli est réinstallée, ou sur un nouveau téléphone.
 ### 16. Création d'un rappel
 
 - [ ] 16.1 Bouton + : « À une date » est choisi, avec « Demain » et « 9h » en bleu-violet.
-      En dessous, le résumé dit le jour en toutes lettres : « Rappel : jeudi 17 décembre à 9h00 »
-      (avec la date de demain).
+      En dessous, une bulle violette, avec une cloche et une pointe vers les boutons, dit
+      « Tu recevras le rappel » et « jeudi 17 décembre à 9h00 » en grand (avec la date de demain).
 - [ ] 16.2 Les jours proposés vont d'aujourd'hui à dans 5 jours, chacun avec son jour de la
       semaine (« Vendredi · ven. 18 »…). En faisant défiler la ligne vers la gauche,
       « Autre jour… » apparaît au bout.
-- [ ] 16.3 Appuyer sur « 17h » puis sur un autre jour : le résumé change à chaque appui.
+- [ ] 16.3 Appuyer sur « 17h » puis sur un autre jour : la bulle change et s'éclaire brièvement à chaque appui.
+      Choisir aujourd'hui et une heure déjà passée : elle dit « Rappel déjà passé ».
 - [ ] 16.4 « Autre heure… » ouvre l'horloge du téléphone ; choisir 10:30 :
       le bouton affiche « 10h30 » et le résumé « à 10h30 ».
 - [ ] 16.5 « Autre jour… » ouvre un calendrier **au milieu de l'écran**. Passer au mois suivant avec la flèche,

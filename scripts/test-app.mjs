@@ -338,7 +338,7 @@ await test('nouvelle tâche : demain 9h est déjà choisi, et le résumé dit le
   const app = await startApp();
   await newTask(app);
   const weekday = new Intl.DateTimeFormat('fr-FR', { weekday: 'long' }).format(dayAt(1, 12));
-  assert.ok(app.html().includes(`Rappel : <b>${weekday} `), 'résumé avec le jour de la semaine');
+  assert.ok(app.html().includes(`Tu recevras le rappel<b>${weekday} `), 'résumé avec le jour de la semaine');
   assert.ok(app.html().includes(`data-act="rem-day" data-id="${remIds(app.html())[0]}" data-v="${isoDay(1)}" aria-pressed="true"`), 'Demain choisi');
   await app.press('save');
   assert.deepEqual(savedTask(app).rem.map(r => r.at), [dayAt(1, 9)]);
@@ -480,6 +480,20 @@ await test('note : repliée à l’ouverture, un appui l’ouvre, et replier gar
   app.el('fNote').value = 'valeur périmée';
   await app.press('save');
   assert.equal(savedTask(app).note, 'Première ligne\nDeuxième', 'note repliée : enregistrée sans être relue');
+});
+
+await test('bulle du rappel : dit le résultat, s’éclaire seulement quand il change, et signale un rappel passé', async () => {
+  const app = await startApp();
+  await newTask(app);
+  assert.ok(app.html().includes('Tu recevras le rappel') && !app.html().includes('prev changed'), 'rien à l’ouverture');
+  await app.press('rem-time', '17:00', remIds(app.html())[0]);
+  assert.ok(app.html().includes('prev changed') && app.html().includes('à 17h00</b>'));
+  await app.press('note');
+  assert.ok(!app.html().includes('prev changed'), 'le résultat n’a pas changé');
+  await app.press('home');
+  const old = await startApp({ stored: JSON.stringify({ version: 1, tasks: [{ id: 'p', title: 'Passée', done: false, rem: [{ id: 'x', at: Date.now() - 864e5 }], rec: null, base: null, next: null }] }) });
+  await old.press('open', undefined, 'p');
+  assert.ok(old.html().includes('Rappel déjà passé') && !old.html().includes('Tu recevras'));
 });
 
 // ---------- Appui long sur une tâche de la liste ----------

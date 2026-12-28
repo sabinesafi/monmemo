@@ -314,6 +314,7 @@ function toDraft(t) {
     rems: r ? [] : t && t.rem.length ? t.rem.map(x => ({ id: x.id, date: iso(x.at), time: hm(x.at) })) : [newRem()],
     rec: r ? { ...r } : { type: 'weekly', wd: n.getDay(), n: 2, day: n.getDate(), nth: 1, time: '' },
   };
+  d.shown = {}; // résultats déjà affichés (resultHtml)
   d.open = d.rems.length ? d.rems[0].id : null; // le rappel déplié (les autres sont résumés en une ligne)
   return d;
 }
@@ -347,7 +348,7 @@ function editHtml() {
     ${['weekly', 'nweeks', 'mnth'].includes(r.type) ? wdSel : ''}
     ${r.type === 'mdate' ? `<div class="inl">Le <input type="number" id="rDay" min="1" max="31" value="${r.day}" aria-label="Jour du mois"> de chaque mois</div>` : ''}
     <label class="fl" for="rTime">Heure <span class="opt">vide = 9h</span></label><input type="time" id="rTime" value="${r.time}">
-    <p class="prev">${esc(MM.recLabel(r))}<br>Prochain rappel : <b>${nx ? when(nx) : '—'}</b></p>
+    ${resultHtml('rec', esc(MM.recLabel(r)) + '<br>Prochain rappel', nx ? when(nx) : '—')}
     ${t && t.rec && !t.done ? '<p class="hint">Ces réglages valent pour toute la série. Pour changer seulement le prochain rappel : « Reporter seulement cette fois ».</p>' : ''}`;
   const remH = d.rems.map((x, i) => remHtml(x, i, d.rems.length)).join('')
     + `<div class="chips addrem"><button class="chip" data-act="add-rem">+ Ajouter un autre rappel</button></div>`;
@@ -377,17 +378,26 @@ function otherTimeHtml(id, time) {
   const other = !MM.QUICK_TIMES.includes(time), label = other ? MM.timeLabel(time, true) : 'Autre heure…';
   return `<label class="pill${other ? ' on' : ''}">${label}${other ? '<small>autre heure</small>' : ''}<input type="time" id="${id}" value="${time}" aria-label="${label}"></label>`;
 }
+// Résultat des choix faits au-dessus (choix de Sabine) : une bulle dont la pointe part des boutons, et qui
+// s'éclaire quand le résultat change. key : le rappel concerné ; draft.shown garde le dernier résultat affiché.
+function resultHtml(key, label, result, extra = '') {
+  const changed = key in draft.shown && draft.shown[key] !== label + result;
+  draft.shown[key] = label + result;
+  return `<div class="prev${changed ? ' changed' : ''}">${icon('<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 21h4"/>')}<p>${label}<b>${result}</b></p>${extra}</div>`;
+}
 // Un rappel « À une date » : déplié (boutons des jours et des heures), ou résumé en une ligne.
 function remHtml(x, i, count) {
   const name = count > 1 ? `Rappel ${i + 1}` : 'Rappel', sum = esc(MM.remSummary(x.date, x.time));
   // Le dernier rappel ne se retire pas : une tâche a toujours un rappel.
   const del = count === 1 ? '' : `<button class="icon" data-act="del-rem" data-id="${x.id}" aria-label="Retirer ${name.toLowerCase()}">×</button>`;
   if (x.id !== draft.open) return `<div class="remc"><button class="remo" data-act="open-rem" data-id="${x.id}"><span>${name} : <b>${sum}</b></span><span class="mod">Modifier</span></button>${del}</div>`;
+  const past = new Date(x.date + 'T' + (x.time || MM.DEFAULT_TIME)).getTime() <= now();
+  const label = past ? `${name} déjà passé` : count > 1 ? `Tu recevras le rappel ${i + 1}` : 'Tu recevras le rappel';
   const days = MM.dayChoices(now()), otherDay = !days.some(c => c.date === x.date);
   const pill = (on, act, v, label, sub) => `<button class="pill${on ? ' on' : ''}" data-act="${act}" data-id="${x.id}" data-v="${v}" aria-pressed="${on}">${label}${sub ? `<small>${sub}</small>` : ''}</button>`;
   return `<p class="fl">${count > 1 ? name + ' · ' : ''}Jour</p><div class="days">${days.map(c => pill(c.date === x.date, 'rem-day', c.date, c.label, c.sub)).join('')}${pill(otherDay, 'cal', '', 'Autre jour…', otherDay ? fdate(new Date(x.date + 'T12:00').getTime()) : 'calendrier')}</div>
     <p class="fl">Heure</p><div class="hours">${MM.QUICK_TIMES.map(h => pill(h === x.time, 'rem-time', h, MM.timeLabel(h, true))).join('')}${otherTimeHtml('rt-' + x.id, x.time)}</div>
-    <div class="prev remsum"><span>${name} : <b>${sum}</b></span>${del}</div>`;
+    ${resultHtml(x.id, label, sum, del)}`;
 }
 
 function save() {
