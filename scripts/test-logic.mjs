@@ -475,12 +475,56 @@ test('calendrier : semaines du lundi au dimanche, jours passés non proposés', 
   assert.equal(dec.title, 'Décembre 2026');
   assert.equal(dec.lead, 1, 'le 1er décembre 2026 est un mardi');
   assert.equal(dec.days.length, 31);
-  assert.deepEqual(dec.days.filter(d => !d.past).map(d => d.n), [25, 26, 27, 28, 29, 30, 31]);
+  assert.deepEqual(dec.days.filter(d => !d.off).map(d => d.n), [25, 26, 27, 28, 29, 30, 31]);
   assert.deepEqual([dec.days[25].weekend, dec.days[26].weekend, dec.days[27].weekend], [true, true, false]);
   const jan = MM.calendarMonth(2027, 0, now);
   assert.equal(jan.lead, 4);
+  assert.deepEqual(MM.calendarMonth(2027, 0, now, '2027-01-04').days.filter(d => !d.off).map(d => d.n), [1, 2, 3, 4], 'jour limite');
   assert.deepEqual([jan.days[13].date, jan.days[13].label], ['2027-01-14', 'jeudi 14 janvier']);
   assert.equal(MM.calendarMonth(2028, 1, now).days.length, 29, 'année bissextile');
+});
+
+// ---------- Tâche répétée : cette fois, ou toute la série ----------
+const occs = (r, from, n) => { const out = []; let t = from; for (let i = 0; i < n; i++) { t = MM.occAfter(r, t); out.push(MM.iso(t) + ' ' + MM.hm(t)); } return out; };
+const series = (rec, next, base = next) => ({ id: 's', title: 'S', done: false, rem: [], rec: { time: '09:00', ...rec }, base: T(base), next: T(next) });
+test('cette fois : possible seulement avant l’occurrence suivante, et pas dans le passé', () => {
+  const now = T('2026-12-28T10:00'), t = series({ type: 'weekly', wd: 2 }, '2026-12-29T09:00');
+  assert.equal(MM.lastDayFor(t, now), '2027-01-04');
+  assert.equal(MM.lastDayFor(t, T('2027-01-05T07:00')), '2027-01-05', 'le jour de l’occurrence suivante, avant son heure');
+  assert.equal(MM.onceProblem(t, T('2027-01-04T19:00'), now), null);
+  assert.equal(MM.onceProblem(t, T('2027-01-05T09:00'), now), 'next');
+  assert.equal(MM.onceProblem(t, T('2026-12-28T09:00'), now), 'past');
+});
+test('cette fois : après le rappel déplacé, la série reprend comme avant', () => {
+  const t = series({ type: 'weekly', wd: 2 }, '2026-12-29T09:00');
+  t.next = T('2026-12-31T19:00');
+  const at = MM.desiredNotifications([t], T('2026-12-28T10:00')).filter(n => n.kind === 't').map(n => n.at);
+  assert.deepEqual([...at.slice(0, 2)], [T('2026-12-31T19:00'), T('2027-01-05T09:00')]);
+});
+test('toute la série : le jour choisi devient celui de la fréquence, dès ce rappel', () => {
+  const now = T('2026-12-28T10:00');
+  const go = (rec, next, date, time) => { const t = series(rec, next), s = MM.shiftSeries(t, date, time, now); assert.equal(s.next, T(date + 'T' + time)); assert.ok(MM.matches(s.rec, new Date(s.base))); return [MM.recLabel(s.rec), ...occs(s.rec, s.base, 2)]; };
+  assert.deepEqual(go({ type: 'weekly', wd: 2 }, '2026-12-29T09:00', '2026-12-31', '19:00'), ['Tous les jeudis à 19h00', '2027-01-07 19:00', '2027-01-14 19:00']);
+  assert.deepEqual(go({ type: 'nweeks', wd: 2, n: 2, anchor: T('2026-12-29T00:00') }, '2026-12-29T09:00', '2027-01-07', '09:00'), ['Un jeudi sur 2 à 09h00', '2027-01-21 09:00', '2027-02-04 09:00']);
+  assert.deepEqual(go({ type: 'mdate', day: 5 }, '2027-01-05T09:00', '2027-01-12', '09:00'), ['Tous les mois, le 12 à 09h00', '2027-02-12 09:00', '2027-03-12 09:00']);
+  assert.deepEqual(go({ type: 'mnth', wd: 0, nth: 1 }, '2027-01-03T09:00', '2027-01-11', '09:00'), ['Le 2e lundi du mois à 09h00', '2027-02-08 09:00', '2027-03-08 09:00']);
+  assert.deepEqual(go({ type: 'mnth', wd: 0, nth: 1 }, '2027-01-03T09:00', '2027-01-30', '09:00'), ['Le dernier samedi du mois à 09h00', '2027-02-27 09:00', '2027-03-27 09:00']);
+  assert.deepEqual(go({ type: 'mnth', wd: 0, nth: -1 }, '2027-01-31T09:00', '2027-01-25', '09:00'), ['Le dernier lundi du mois à 09h00', '2027-02-22 09:00', '2027-03-29 09:00']);
+});
+test('toute la série : changer seulement l’heure garde la fréquence et le jour d’un report en cours', () => {
+  const t = series({ type: 'weekly', wd: 2 }, '2026-12-31T09:00', '2026-12-29T09:00');
+  const s = MM.shiftSeries(t, '2026-12-31', '18:00', T('2026-12-28T10:00'));
+  assert.equal(MM.recLabel(s.rec), 'Tous les mardis à 18h00');
+  assert.deepEqual([s.base, s.next], [T('2026-12-29T18:00'), T('2026-12-31T18:00')]);
+});
+test('toute la série : une heure déjà passée donne la prochaine occurrence', () => {
+  const s = MM.shiftSeries(series({ type: 'daily' }, '2026-12-28T12:00'), '2026-12-28', '08:00', T('2026-12-28T10:00'));
+  assert.deepEqual([s.base, s.next], [T('2026-12-29T08:00'), T('2026-12-29T08:00')]);
+});
+test('même fréquence : l’heure et les réglages d’un autre type ne comptent pas', () => {
+  assert.ok(MM.sameRule({ type: 'daily', wd: 1, time: '09:00' }, { type: 'daily', wd: 3, time: '10:00' }));
+  assert.ok(!MM.sameRule({ type: 'weekly', wd: 1 }, { type: 'weekly', wd: 3 }));
+  assert.ok(!MM.sameRule({ type: 'daily' }, { type: 'weekly', wd: 3 }));
 });
 
 console.log(`\n${n} tests réussis`);

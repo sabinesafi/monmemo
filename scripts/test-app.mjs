@@ -110,7 +110,7 @@ async function startApp({ stored = null, getFails = false, pending = [], deliver
   const waiting = ms => timers.filter(x => x.ms === ms && !x.cleared);
   const runTimer = ms => { const t = waiting(ms).pop(); assert.ok(t, 'minuteur de ' + ms + ' ms attendu'); t.cleared = true; t.fn(); };
   // Simule le choix d'une valeur dans le calendrier ou l'horloge d'Android (champ id).
-  const change = async id => { handlers.change({ target: { id, matches: () => false } }); await tick(); };
+  const change = async id => { handlers.change({ target: { id, matches: sel => sel.split(',').includes('#' + id) } }); await tick(); };
   // Simule un appui sur un bouton d'une notification (actionId : 'fait', 'plus1h', 'demain', 'tap').
   async function notif(actionId, extra) {
     notifListeners.localNotificationActionPerformed({ actionId, notification: { extra } });
@@ -744,16 +744,84 @@ await test('non répétée : « Supprimer » ne propose pas de choix d’occurre
   await app.press('f-del');
   assert.ok(app.dlg().includes('Supprimer cette tâche ?') && !app.dlg().includes('del-occ'));
 });
-await test('répétée : l’écran dit que les réglages valent pour toute la série, et « Reporter » seulement cette fois', async () => {
-  const app = await startApp({ stored: recTask() });
-  await app.press('open', undefined, 'r');
-  assert.ok(app.html().includes('valent pour toute la série'));
-  await app.press('f-post');
-  assert.ok(app.dlg().includes('Reporter cette fois') && app.dlg().includes('Les suivants ne changent pas'));
-  await app.press('home');
-  await app.press('open', undefined, 'b');
-  assert.ok(!app.html().includes('toute la série'));
-  assert.ok(!app.html().includes('data-act="f-post"'), 'une tâche à une date se reporte avec « Jour » et « Heure »');
+// Tâche répétée chaque semaine, le jour de demain, à 9h : l'occurrence en cours est donc demain à 9h.
+const inDays = (n, h = 9) => { const d = new Date(); d.setDate(d.getDate() + n); d.setHours(h, 0, 0, 0); return d.getTime(); };
+const weekTask = (more = {}) => JSON.stringify({ version: 1, tasks: [
+  { id: 'w', title: 'Hebdo', done: false, rem: [], rec: { type: 'weekly', wd: new Date(inDays(1)).getDay(), time: '09:00' }, base: inDays(1), next: inDays(1), ...more },
+  { id: 'b', title: 'Tâche b', done: false, rem: [{ id: 'rb', at: Date.now() + 864e5 }], rec: null }] });
+const isoOf = t => { const d = new Date(t); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(x => String(x).padStart(2, '0')).join('-'); };
+// Ouvre la tâche répétée et recopie dans la fausse page ce que montrent ses champs.
+async function openTask(app, id) {
+  const { title, rec } = stored(app).find(t => t.id === id);
+  await app.press('open', undefined, id);
+  app.el('fTitle').value = title; app.el('rType').value = rec.type; app.el('rWd').value = String(rec.wd);
+}
+await test('répétée : changer jour et heure puis « Seulement cette fois » ne déplace que ce rappel, et « Annuler » le remet', async () => {
+  const app = await startApp({ stored: weekTask() });
+  await openTask(app, 'w');
+  assert.ok(app.html().includes('Jour du prochain rappel') && !app.html().includes('data-act="f-post"'));
+  await app.press('rem-day', isoOf(inDays(2)), 'occ');
+  await app.press('rem-time', '19:00', 'occ');
+  await app.press('save');
+  assert.ok(app.dlg().includes('Ce changement vaut pour…'));
+  assert.equal(stored(app)[0].next, inDays(1), 'rien n’est enregistré avant le choix');
+  await app.press('scope-once');
+  assert.deepEqual([stored(app)[0].base, stored(app)[0].next], [inDays(1), inDays(2, 19)]);
+  assert.equal(stored(app)[0].rec.wd, new Date(inDays(1)).getDay());
+  assert.deepEqual(app.journalEntries().map(e => [e.a, e.to]), [['reporter', inDays(2, 19)]]);
+  await app.press('undo');
+  assert.equal(stored(app)[0].next, inDays(1));
+});
+await test('répétée : « Toute la série » change la fréquence dès ce rappel', async () => {
+  const app = await startApp({ stored: weekTask() });
+  await openTask(app, 'w');
+  await app.press('rem-day', isoOf(inDays(2)), 'occ');
+  await app.press('save');
+  await app.press('scope-all');
+  const t = stored(app)[0];
+  assert.deepEqual([t.rec.wd, t.base, t.next], [new Date(inDays(2)).getDay(), inDays(2), inDays(2)]);
+  assert.deepEqual([...app.journalEntries()[0].chg], ['frequence']);
+});
+await test('répétée : « Annuler » dans la fenêtre garde l’écran ouvert et les choix', async () => {
+  const app = await startApp({ stored: weekTask() });
+  await openTask(app, 'w');
+  await app.press('rem-time', '19:00', 'occ');
+  await app.press('save');
+  await app.press('close');
+  assert.ok(app.dlg() === '' && app.html().includes('à 19h00</b>'));
+  assert.equal(stored(app)[0].next, inDays(1));
+});
+await test('répétée : changer seulement le titre ne demande rien et garde un report en cours', async () => {
+  const app = await startApp({ stored: weekTask({ next: inDays(3, 11) }) });
+  await openTask(app, 'w');
+  assert.ok(app.html().includes('Reporté cette fois. D\'habitude :'));
+  app.el('fTitle').value = 'Nouveau titre';
+  await app.press('save');
+  const t = stored(app)[0];
+  assert.deepEqual([app.dlg(), t.title, t.base, t.next], ['', 'Nouveau titre', inDays(1), inDays(3, 11)]);
+  assert.deepEqual([...app.journalEntries()[0].chg], ['titre']);
+});
+await test('répétée : une nouvelle fréquence vaut pour toute la série, sans question', async () => {
+  const app = await startApp({ stored: weekTask({ next: inDays(3, 11) }) });
+  await openTask(app, 'w');
+  app.el('rType').value = 'daily';
+  await app.change('rType');
+  assert.ok(app.html().includes('Une nouvelle fréquence vaut pour toute la série') && !app.html().includes('Jour du prochain rappel'));
+  await app.press('save');
+  const t = stored(app)[0];
+  assert.deepEqual([app.dlg(), t.rec.type, t.rec.time, new Date(t.next).getHours()], ['', 'daily', '09:00', 9], 'l’heure de la série, pas celle du report');
+});
+await test('répétée tous les jours : seule l’heure se change ; une heure passée n’est possible que pour la série', async () => {
+  const app = await startApp({ stored: JSON.stringify({ version: 1, tasks: [{ id: 'w', title: 'Q', done: false, rem: [], rec: { type: 'daily', time: '00:00' }, base: inDays(0, 0), next: inDays(0, 0) }] }) });
+  await openTask(app, 'w');
+  assert.ok(!app.html().includes('data-act="rem-day"') && app.html().includes('data-act="rem-time"'));
+  app.el('rt-occ').value = '00:01';
+  await app.change('rt-occ');
+  await app.press('save');
+  assert.match(app.dlg(), /scope-once" disabled/);
+  assert.ok(app.dlg().includes('Impossible : cette heure est déjà passée.'));
+  await app.press('scope-all');
+  assert.ok(stored(app)[0].next > Date.now());
 });
 await test('écran d’une tâche existante : Marquer comme faite et Supprimer dans le menu ⋮, absent d’une nouvelle tâche', async () => {
   const app = await startApp({ stored: recTask() });
@@ -809,18 +877,15 @@ await test('journal : création d’une tâche, avec son type de rappel', async 
   assert.deepEqual([e.a, e.title, e.kind, e.nRem], ['creer', 'Test journal', 'unique', 1]);
   assert.ok(e.dans > 0, 'dans combien de minutes arrive le rappel');
 });
-await test('journal : écran de la tâche (modifier, reporter, fait) et « Rouvrir »', async () => {
+await test('journal : écran de la tâche (modifier, fait) et « Rouvrir »', async () => {
   const app = await startApp({ stored: twoTasks() });
   await app.press('open', undefined, 'a');
   app.el('fTitle').value = 'Tâche a renommée';
   await app.press('save');
-  await app.press('open', undefined, 'a');
-  await app.press('f-post');
-  await app.press('post', 'd');
   await app.press('open', undefined, 'b');
   await app.press('f-done');
   await app.press('reopen', undefined, 'b');
-  assert.deepEqual(app.journalEntries().map(e => e.a + '/' + e.src), ['modifier/ecran-tache', 'demain/ecran-tache', 'fait/ecran-tache', 'rouvrir/faites']);
+  assert.deepEqual(app.journalEntries().map(e => e.a + '/' + e.src), ['modifier/ecran-tache', 'fait/ecran-tache', 'rouvrir/faites']);
   assert.equal(app.journalEntries()[0].title, 'Tâche a renommée', 'le titre au moment de l’action');
   assert.deepEqual([...app.journalEntries()[0].chg], ['titre'], 'ce qui a changé');
   assert.equal(JSON.parse(app.store.get('monmemo')).tasks.find(t => t.id === 'b').done, false);

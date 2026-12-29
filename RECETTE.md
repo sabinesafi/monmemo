@@ -280,9 +280,10 @@ Créer une tâche « Test série » répétée tous les jours, à une heure qui 
       son prochain rappel est demain à la même heure, et le message en bas dit
       « Occurrence supprimée. Prochain rappel : demain … ». Elle n'apparaît pas dans « Tâches faites ».
       « Annuler » remet le rappel d'aujourd'hui.
-- [ ] 19.3 Ouvrir « Test série » : sous la fréquence, une phrase dit que les réglages valent pour toute la série.
-      Toucher « Reporter seulement cette fois » : en haut de la fenêtre qui s'ouvre, le titre est « Reporter cette fois », avec une phrase
-      qui dit que seul ce rappel bouge et que les suivants ne changent pas.
+- [ ] 19.3 Ouvrir « Test série » (tous les jours) : sous la fréquence, les boutons d'heure (pas de jour), et la bulle
+      « Prochain rappel ». Il n'y a plus de bouton « Reporter ». Choisir une autre heure › « Enregistrer » : une petite
+      fenêtre « Ce changement vaut pour… » s'ouvre au milieu de l'écran, et chaque choix dit son résultat.
+      « Annuler » revient à l'écran sans rien enregistrer ni perdre le choix.
 - [ ] 19.4 Ouvrir « Test série » › ⋮ › « Supprimer la tâche » : la même fenêtre qu'en 19.1. « Toute la série » supprime la tâche,
       avec « Supprimée : (titre de la tâche) Annuler ».
 - [ ] 19.5 Pour une tâche non répétée, « Supprimer » fonctionne comme avant (17.4, et la fenêtre
@@ -293,6 +294,18 @@ Créer une tâche « Test série » répétée tous les jours, à une heure qui 
       l'écran de la tâche s'ouvre **en haut** (on voit « ← Tâche » et le titre). Même chose avec le bouton +.
 - [ ] 19.8 Toujours avec la liste défilée vers le bas : ouvrir une tâche, puis revenir à la liste
       (← ou bouton retour du téléphone) : la liste est **au même endroit** qu'avant, pas tout en haut.
+
+- [ ] 19.9 « Test série » : changer l'heure (encore à venir aujourd'hui) › « Enregistrer » › « Seulement cette fois » :
+      dans la liste, le rappel d'aujourd'hui a la nouvelle heure. « Annuler » le remet. Recommencer sans annuler,
+      puis rouvrir : une phrase « Reporté cette fois. D'habitude : … » rappelle l'heure de la série.
+      La cocher : le rappel suivant est à l'heure habituelle.
+- [ ] 19.10 Créer « Test hebdo », répétée chaque semaine, le jour de demain. L'ouvrir : « Jour du prochain rappel » et
+      « Heure ». Choisir après-demain › « Enregistrer » › « Toute la série » : la liste dit le nouveau jour après ↻.
+      Dans « Autre jour… », les jours à partir du rappel suivant sont grisés.
+- [ ] 19.11 « Test hebdo » : changer seulement le titre, puis seulement la fréquence : « Enregistrer » ne pose pas de
+      question. Pour la fréquence, une phrase dit que le changement vaut pour toute la série.
+- [ ] 19.12 Un rappel déplacé avec « Seulement cette fois » arrive bien à la nouvelle heure (le mettre dans 2 minutes),
+      et pas à l'ancienne.
 
 ### 20. Liste des tâches : « En attente », note, report, balayage
 

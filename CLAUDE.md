@@ -34,7 +34,9 @@ dans app.js ne fait qu'appliquer ce plan (annuler les notifications en trop,
 programmer les manquantes, retirer du volet celles que `MM.deliveredToRemove()`
 désigne). Une tâche répétée n'a qu'une occurrence en cours (`base`, `next`) ; les
 suivantes sont recalculées à partir de `rec`. « Supprimer seulement cette occurrence »
-(`MM.skipOccurrence`) passe à la suivante sans cocher la tâche. La liste des tâches fait foi : on ne modifie jamais les
+(`MM.skipOccurrence`) passe à la suivante sans cocher la tâche. Changer le jour ou l'heure du
+prochain rappel demande la portée : « Seulement cette fois » change `next` seul, « Toute la série » change `rec`
+(`MM.shiftSeries`) ; changer la fréquence vaut toujours pour toute la série, sans question. La liste des tâches fait foi : on ne modifie jamais les
 notifications directement, on modifie les tâches puis on resynchronise.
 
 ## Règles
