@@ -441,7 +441,9 @@ function save(scope) {
   const t = isNew ? { id: uid(), list: 'ma-liste', title: '', note: '', done: false, created: now(), rem: [], rec: null, base: null, next: null } : byId(d.id);
   if (!t) { st.view = 'home'; render(); return; }
   const change = d.mode === 'rec' && d.occ ? recChange(t) : null;
-  if (change === 'occ' && !scope) { st.dlg = { k: 'scope' }; return paint(); }
+  // Revérifié au moment du choix : l'heure a pu passer pendant que la fenêtre était ouverte.
+  const tooLate = scope === 'once' && change === 'occ' && MM.onceProblem(t, MM.timeOn(d.occ.date, d.occ.time), now());
+  if (change === 'occ' && (!scope || tooLate)) { st.dlg = { k: 'scope' }; return paint(); }
   const before = MM.editParts(t), once = change === 'occ' && scope === 'once' ? entry('reporter', t, 'ecran-tache') : null;
   if (once) snap(once);
   t.title = d.title.trim(); t.note = d.note.trim();

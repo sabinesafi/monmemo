@@ -511,6 +511,15 @@ test('toute la série : le jour choisi devient celui de la fréquence, dès ce r
   assert.deepEqual(go({ type: 'mnth', wd: 0, nth: 1 }, '2027-01-03T09:00', '2027-01-30', '09:00'), ['Le dernier samedi du mois à 09h00', '2027-02-27 09:00', '2027-03-27 09:00']);
   assert.deepEqual(go({ type: 'mnth', wd: 0, nth: -1 }, '2027-01-31T09:00', '2027-01-25', '09:00'), ['Le dernier lundi du mois à 09h00', '2027-02-22 09:00', '2027-03-29 09:00']);
 });
+test('toute la série : fin de mois, 5e jour de la semaine et changements d’heure', () => {
+  const now = T('2026-12-29T10:00');
+  const go = (rec, next, date, n) => { const s = MM.shiftSeries(series(rec, next), date, '09:00', now); return [MM.recLabel(s.rec), ...occs(s.rec, s.base, n)]; };
+  assert.deepEqual(go({ type: 'mdate', day: 31 }, '2026-12-31T09:00', '2027-01-30', 2), ['Tous les mois, le 30 à 09h00', '2027-02-28 09:00', '2027-03-30 09:00']);
+  assert.deepEqual(go({ type: 'mnth', wd: 5, nth: 4 }, '2027-01-22T09:00', '2027-01-29', 2), ['Le dernier vendredi du mois à 09h00', '2027-02-26 09:00', '2027-03-26 09:00']);
+  // Heure d'été le 28 mars 2027, heure d'hiver le 31 octobre 2027.
+  assert.deepEqual(go({ type: 'nweeks', wd: 1, n: 2, anchor: T('2027-03-15T00:00') }, '2027-03-15T09:00', '2027-03-16', 2), ['Un mardi sur 2 à 09h00', '2027-03-30 09:00', '2027-04-13 09:00']);
+  assert.deepEqual(go({ type: 'weekly', wd: 5 }, '2027-10-29T09:00', '2027-10-30', 2), ['Tous les samedis à 09h00', '2027-11-06 09:00', '2027-11-13 09:00']);
+});
 test('toute la série : changer seulement l’heure garde la fréquence et le jour d’un report en cours', () => {
   const t = series({ type: 'weekly', wd: 2 }, '2026-12-31T09:00', '2026-12-29T09:00');
   const s = MM.shiftSeries(t, '2026-12-31', '18:00', T('2026-12-28T10:00'));
