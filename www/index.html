@@ -147,6 +147,11 @@ textarea{resize:vertical}
 .cf{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:8px;margin-top:4px}
 .cal .cf .btn{min-height:48px;font-size:16px}
 .btn.out{color:var(--pri);border-color:var(--pri)}
+/* Bouton à deux lignes : le choix, puis son résultat. */
+.btn.two{display:grid;gap:1px;min-height:60px}
+.btn.two small{font-size:14px;font-weight:400}
+.btn.out.two small{color:var(--ink)}
+.btn:disabled,.pill:disabled{opacity:.45}
 </style>
 </head>
 <body>

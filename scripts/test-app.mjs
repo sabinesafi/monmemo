@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 
 process.env.TZ = 'Europe/Paris';
 const src = f => readFileSync(new URL('../www/' + f, import.meta.url), 'utf8');
+const local = t => new Date(t).toLocaleString('sv-SE').slice(0, 16); // « 2027-01-04 09:00 »
 const tick = () => new Promise(r => setTimeout(r, 20));
 
 // Démarre l'appli sur un faux téléphone. stored : texte enregistré sous la clé « monmemo »
@@ -15,8 +16,15 @@ const tick = () => new Promise(r => setTimeout(r, 20));
 // docs : fichiers déjà présents dans Documents/ du téléphone (chemin → contenu).
 // locked : fichiers de Documents/ créés par une installation précédente de l'appli (écriture et suppression refusées).
 // journal : texte enregistré sous la clé « monmemo-journal ».
+// at : heure du téléphone au démarrage (sinon l'heure réelle), que setClock change ensuite.
 // slowFirstJournalWrite : la première écriture du journal met plus de temps que les suivantes.
-async function startApp({ stored = null, getFails = false, pending = [], delivered = [], fail = {}, format = null, docs = {}, locked = [], journal = null, slowFirstJournalWrite = false } = {}) {
+async function startApp({ stored = null, getFails = false, pending = [], delivered = [], fail = {}, format = null, docs = {}, locked = [], journal = null, slowFirstJournalWrite = false, at = null } = {}) {
+  let clock = at;
+  class PhoneDate extends Date {
+    constructor(...a) { if (a.length || clock == null) super(...a); else super(clock); }
+    static now() { return clock ?? Date.now(); }
+  }
+  const phone = new Map(pending.map(n => [n.id, n])); // notifications programmées dans le téléphone
   const log = { set: [], cancel: [], schedule: [], removed: [], scroll: [] };
   const store = new Map(stored == null ? [] : [['monmemo', stored]]);
   if (journal != null) store.set('monmemo-journal', journal);
@@ -29,9 +37,9 @@ async function startApp({ stored = null, getFails = false, pending = [], deliver
     },
   };
   const LocalNotifications = {
-    async getPending() { return { notifications: pending }; },
-    async cancel({ notifications }) { log.cancel.push(...notifications); },
-    async schedule({ notifications }) { if (fail.schedule) throw new Error('programmation'); log.schedule.push(...notifications); return {}; },
+    async getPending() { return { notifications: [...phone.values()] }; },
+    async cancel({ notifications }) { log.cancel.push(...notifications); notifications.forEach(n => phone.delete(n.id)); },
+    async schedule({ notifications }) { if (fail.schedule) throw new Error('programmation'); log.schedule.push(...notifications); notifications.forEach(n => phone.set(n.id, n)); return {}; },
     async getDeliveredNotifications() { return { notifications: delivered }; },
     async removeDeliveredNotificationsById({ ids }) { log.removed.push(...ids); },
     async checkPermissions() { return { display: 'granted' }; },
@@ -53,7 +61,7 @@ async function startApp({ stored = null, getFails = false, pending = [], deliver
   const handlers = {}, winHandlers = {}, timers = []; // timers : jamais lancés d'eux-mêmes, voir runTimer
   const el = id => { if (!els.has(id)) els.set(id, { id, innerHTML: '', value: '', focus() {}, click() {} }); return els.get(id); };
   const ctx = {
-    Math, Date, Intl, String, Number, Array, Object, JSON, Set, Map, Promise, Error, RegExp,
+    Math, Date: PhoneDate, Intl, String, Number, Array, Object, JSON, Set, Map, Promise, Error, RegExp,
     console: { log() {}, warn() {}, error() {} },
     setTimeout: (fn, ms) => timers.push({ fn, ms }), clearTimeout: id => { if (timers[id - 1]) timers[id - 1].cleared = true; }, setInterval: () => 0,
     scrollY: 0, scrollTo: (x, y) => { log.scroll.push(y); ctx.scrollY = y; },
@@ -110,14 +118,16 @@ async function startApp({ stored = null, getFails = false, pending = [], deliver
   const waiting = ms => timers.filter(x => x.ms === ms && !x.cleared);
   const runTimer = ms => { const t = waiting(ms).pop(); assert.ok(t, 'minuteur de ' + ms + ' ms attendu'); t.cleared = true; t.fn(); };
   // Simule le choix d'une valeur dans le calendrier ou l'horloge d'Android (champ id).
-  const change = async id => { handlers.change({ target: { id, matches: () => false } }); await tick(); };
+  const change = async id => { handlers.change({ target: { id, matches: sel => sel.split(',').includes('#' + id) } }); await tick(); };
   // Simule un appui sur un bouton d'une notification (actionId : 'fait', 'plus1h', 'demain', 'tap').
   async function notif(actionId, extra) {
     notifListeners.localNotificationActionPerformed({ actionId, notification: { extra } });
     for (let i = 0; i < 5; i++) await tick();
   }
   const journalEntries = () => JSON.parse(store.get('monmemo-journal')).entries;
-  return { log, store, notif, journalEntries, documents, importBackup, press, check, resizeView, handlersChange, fail, winHandlers, el, pointer, rowOf, runTimer, waiting, change, html: () => el('view').innerHTML + el('toast').innerHTML, dlg: () => el('dlg').innerHTML, scrollY: () => ctx.scrollY, setScroll: y => { ctx.scrollY = y; } };
+  // Rappels de tâche programmés dans le téléphone : [identifiant, « 2027-01-04 09:00 »], par date.
+  const reminders = () => [...phone.values()].filter(n => n.extra && n.extra.k === 't').sort((a, b) => a.schedule.at - b.schedule.at).map(n => [n.id, local(n.schedule.at)]);
+  return { reminders, setClock: t => { clock = t; }, log, store, notif, journalEntries, documents, importBackup, press, check, resizeView, handlersChange, fail, winHandlers, el, pointer, rowOf, runTimer, waiting, change, html: () => el('view').innerHTML + el('toast').innerHTML, dlg: () => el('dlg').innerHTML, scrollY: () => ctx.scrollY, setScroll: y => { ctx.scrollY = y; } };
 }
 
 let n = 0;
@@ -738,22 +748,150 @@ await test('défilement : l’écran d’une tâche s’ouvre en haut, et la lis
   await app.press('check', undefined, 'b'); // une action dans la liste ne fait pas défiler
   assert.equal(app.scrollY(), 400);
 });
-await test('non répétée : « Supprimer » ne propose pas de choix d’occurrence', async () => {
+await test('non répétée : « Supprimer la tâche » supprime sans confirmation et revient à la liste, « Annuler » la remet', async () => {
   const app = await startApp({ stored: recTask() });
   await app.press('open', undefined, 'b');
   await app.press('f-del');
-  assert.ok(app.dlg().includes('Supprimer cette tâche ?') && !app.dlg().includes('del-occ'));
+  assert.equal(app.dlg(), '');
+  assert.deepEqual(stored(app).map(t => t.id), ['r']);
+  assert.ok(app.html().includes('Supprimée : Tâche b') && app.html().includes('data-act="undo"') && !app.html().includes('id="fTitle"'));
+  assert.deepEqual(app.journalEntries().map(e => e.a + '/' + e.src), ['supprimer/ecran-tache']);
+  await app.press('undo');
+  assert.deepEqual(stored(app).map(t => t.id), ['r', 'b']);
 });
-await test('répétée : l’écran dit que les réglages valent pour toute la série, et « Reporter » seulement cette fois', async () => {
-  const app = await startApp({ stored: recTask() });
-  await app.press('open', undefined, 'r');
-  assert.ok(app.html().includes('valent pour toute la série'));
-  await app.press('f-post');
-  assert.ok(app.dlg().includes('Reporter cette fois') && app.dlg().includes('Les suivants ne changent pas'));
-  await app.press('home');
-  await app.press('open', undefined, 'b');
-  assert.ok(!app.html().includes('toute la série'));
-  assert.ok(!app.html().includes('data-act="f-post"'), 'une tâche à une date se reporte avec « Jour » et « Heure »');
+// Tâche répétée chaque semaine, le jour de demain, à 9h : l'occurrence en cours est donc demain à 9h.
+const inDays = (n, h = 9) => { const d = new Date(); d.setDate(d.getDate() + n); d.setHours(h, 0, 0, 0); return d.getTime(); };
+const weekTask = (more = {}) => JSON.stringify({ version: 1, tasks: [
+  { id: 'w', title: 'Hebdo', done: false, rem: [], rec: { type: 'weekly', wd: new Date(inDays(1)).getDay(), time: '09:00' }, base: inDays(1), next: inDays(1), ...more },
+  { id: 'b', title: 'Tâche b', done: false, rem: [{ id: 'rb', at: Date.now() + 864e5 }], rec: null }] });
+const isoOf = t => { const d = new Date(t); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(x => String(x).padStart(2, '0')).join('-'); };
+// Ouvre la tâche répétée et recopie dans la fausse page ce que montrent ses champs.
+async function openTask(app, id) {
+  const { title, rec } = stored(app).find(t => t.id === id);
+  await app.press('open', undefined, id);
+  app.el('fTitle').value = title; app.el('rType').value = rec.type; app.el('rWd').value = String(rec.wd);
+}
+await test('répétée : changer jour et heure puis « Seulement cette fois » ne déplace que ce rappel, et « Annuler » le remet', async () => {
+  const app = await startApp({ stored: weekTask() });
+  await openTask(app, 'w');
+  assert.ok(app.html().includes('Jour du prochain rappel') && !app.html().includes('data-act="f-post"'));
+  await app.press('rem-day', isoOf(inDays(2)), 'occ');
+  await app.press('rem-time', '19:00', 'occ');
+  await app.press('save');
+  assert.ok(app.dlg().includes('Ce changement vaut pour…'));
+  assert.equal(stored(app)[0].next, inDays(1), 'rien n’est enregistré avant le choix');
+  await app.press('scope-once');
+  assert.deepEqual([stored(app)[0].base, stored(app)[0].next], [inDays(1), inDays(2, 19)]);
+  assert.equal(stored(app)[0].rec.wd, new Date(inDays(1)).getDay());
+  assert.deepEqual(app.journalEntries().map(e => [e.a, e.to]), [['reporter', inDays(2, 19)]]);
+  await app.press('undo');
+  assert.equal(stored(app)[0].next, inDays(1));
+});
+await test('répétée : « Toute la série » change la fréquence dès ce rappel', async () => {
+  const app = await startApp({ stored: weekTask() });
+  await openTask(app, 'w');
+  await app.press('rem-day', isoOf(inDays(2)), 'occ');
+  await app.press('save');
+  await app.press('scope-all');
+  const t = stored(app)[0];
+  assert.deepEqual([t.rec.wd, t.base, t.next], [new Date(inDays(2)).getDay(), inDays(2), inDays(2)]);
+  assert.deepEqual([...app.journalEntries()[0].chg], ['frequence']);
+});
+await test('répétée : « Annuler » dans la fenêtre garde l’écran ouvert et les choix', async () => {
+  const app = await startApp({ stored: weekTask() });
+  await openTask(app, 'w');
+  await app.press('rem-time', '19:00', 'occ');
+  await app.press('save');
+  await app.press('close');
+  assert.ok(app.dlg() === '' && app.html().includes('à 19h00</b>'));
+  assert.equal(stored(app)[0].next, inDays(1));
+});
+await test('répétée : changer seulement le titre ne demande rien et garde un report en cours', async () => {
+  const app = await startApp({ stored: weekTask({ next: inDays(3, 11) }) });
+  await openTask(app, 'w');
+  assert.ok(app.html().includes('Reporté cette fois. D\'habitude :'));
+  app.el('fTitle').value = 'Nouveau titre';
+  await app.press('save');
+  const t = stored(app)[0];
+  assert.deepEqual([app.dlg(), t.title, t.base, t.next], ['', 'Nouveau titre', inDays(1), inDays(3, 11)]);
+  assert.deepEqual([...app.journalEntries()[0].chg], ['titre']);
+});
+await test('répétée : une nouvelle fréquence vaut pour toute la série, sans question', async () => {
+  const app = await startApp({ stored: weekTask({ next: inDays(3, 11) }) });
+  await openTask(app, 'w');
+  app.el('rType').value = 'daily';
+  await app.change('rType');
+  assert.ok(app.html().includes('Une nouvelle fréquence vaut pour toute la série') && !app.html().includes('Jour du prochain rappel'));
+  await app.press('save');
+  const t = stored(app)[0];
+  assert.deepEqual([app.dlg(), t.rec.type, t.rec.time, new Date(t.next).getHours()], ['', 'daily', '09:00', 9], 'l’heure de la série, pas celle du report');
+});
+await test('répétée tous les jours : seule l’heure se change ; une heure passée n’est possible que pour la série', async () => {
+  const app = await startApp({ at: inDays(0, 12), stored: JSON.stringify({ version: 1, tasks: [{ id: 'w', title: 'Q', done: false, rem: [], rec: { type: 'daily', time: '00:00' }, base: inDays(0, 0), next: inDays(0, 0) }] }) });
+  await openTask(app, 'w');
+  assert.ok(!app.html().includes('data-act="rem-day"') && app.html().includes('data-act="rem-time"'));
+  app.el('rt-occ').value = '00:01';
+  await app.change('rt-occ');
+  await app.press('save');
+  assert.match(app.dlg(), /scope-once" disabled/);
+  assert.ok(app.dlg().includes('Impossible : cette heure est déjà passée.'));
+  await app.press('scope-all');
+  assert.ok(stored(app)[0].next > inDays(0, 12));
+});
+// Mardi 29 décembre 2026 ; tâche répétée chaque lundi à 9h, prochaine occurrence le 4 janvier.
+const T = s => new Date(s).getTime();
+const recAt = (rec, base, next = base) => JSON.stringify({ version: 1, tasks: [{ id: 'w', title: 'Série', done: false, rem: [], rec: { time: '09:00', ...rec }, base: T(base), next: T(next) }] });
+const monday = next => recAt({ type: 'weekly', wd: 1 }, '2027-01-04T09:00', next);
+// Ouvre la tâche, choisit un jour (facultatif) et une heure, enregistre, puis choisit la portée.
+async function shift(app, day, time, scope) {
+  await openTask(app, 'w');
+  if (day) await app.press('rem-day', day, 'occ');
+  await app.press('rem-time', time, 'occ');
+  await app.press('save');
+  if (scope) await app.press(scope);
+}
+const dates = (app, n = 3) => app.reminders().slice(0, n).map(r => r[1]);
+await test('répétée : « Seulement cette fois » est refusé si l’heure choisie passe pendant que la fenêtre est ouverte', async () => {
+  const app = await startApp({ at: T('2026-12-29T08:58'), stored: recAt({ type: 'daily' }, '2026-12-29T09:00') });
+  await shift(app, null, '08:59');
+  assert.doesNotMatch(app.dlg(), /scope-once" disabled/);
+  app.setClock(T('2026-12-29T09:00') + 1000);
+  await app.press('scope-once');
+  assert.match(app.dlg(), /scope-once" disabled/, 'la fenêtre reste ouverte et dit pourquoi');
+  assert.ok(app.dlg().includes('Impossible : cette heure est déjà passée.'));
+  assert.equal(local(stored(app)[0].next), '2026-12-29 09:00');
+  assert.ok(!app.store.has('monmemo-journal'), 'aucune ligne « reporter »');
+});
+await test('répétée : après « Seulement cette fois », le téléphone n’a plus l’ancien rappel, et « Fait » reprend la série', async () => {
+  const app = await startApp({ at: T('2026-12-29T10:00'), stored: monday() });
+  assert.deepEqual(dates(app, 2), ['2027-01-04 09:00', '2027-01-11 09:00']);
+  await shift(app, '2027-01-06', '19:00', 'scope-once');
+  assert.deepEqual(dates(app), ['2027-01-06 19:00', '2027-01-11 09:00', '2027-01-18 09:00']);
+  await app.press('check', undefined, 'w');
+  assert.deepEqual(dates(app, 2), ['2027-01-11 09:00', '2027-01-18 09:00']);
+});
+await test('répétée : après « Toute la série », « Fait » continue au nouveau jour', async () => {
+  const app = await startApp({ at: T('2026-12-29T10:00'), stored: monday() });
+  await shift(app, '2027-01-06', '19:00', 'scope-all');
+  assert.deepEqual(dates(app), ['2027-01-06 19:00', '2027-01-13 19:00', '2027-01-20 19:00']);
+  await app.press('check', undefined, 'w');
+  assert.deepEqual(dates(app, 2), ['2027-01-13 19:00', '2027-01-20 19:00']);
+});
+await test('répétée : un rappel déjà reporté peut l’être de nouveau', async () => {
+  const app = await startApp({ at: T('2026-12-29T10:00'), stored: monday('2027-01-06T19:00') });
+  await shift(app, '2027-01-07', '11:00', 'scope-once');
+  assert.deepEqual(dates(app, 2), ['2027-01-07 11:00', '2027-01-11 09:00']);
+});
+await test('« Annuler » une suppression remet les mêmes notifications', async () => {
+  const app = await startApp({ at: T('2026-12-29T10:00'), stored: monday('2027-01-06T19:00') });
+  const before = app.reminders();
+  await openTask(app, 'w');
+  await app.press('f-del');
+  await app.press('del-all');
+  assert.deepEqual(app.reminders(), []);
+  await app.press('undo');
+  assert.ok(before.length > 0);
+  assert.deepEqual(app.reminders(), before);
 });
 await test('écran d’une tâche existante : Marquer comme faite et Supprimer dans le menu ⋮, absent d’une nouvelle tâche', async () => {
   const app = await startApp({ stored: recTask() });
@@ -767,8 +905,7 @@ await test('écran d’une tâche existante : Marquer comme faite et Supprimer d
   assert.ok(menu() === '' && remIds(app.html()).length === 1, 'un appui à côté ferme le menu sans actionner le bouton dessous');
   await app.press('menu');
   await app.press('f-del');
-  assert.ok(menu() === '' && app.dlg().includes('Supprimer cette tâche ?'), 'le menu se referme');
-  await app.press('home');
+  assert.equal(menu(), '', 'le menu se referme');
   await app.press('new');
   assert.ok(!app.html().includes('data-act="menu"'));
   await app.press('home');
@@ -809,18 +946,15 @@ await test('journal : création d’une tâche, avec son type de rappel', async 
   assert.deepEqual([e.a, e.title, e.kind, e.nRem], ['creer', 'Test journal', 'unique', 1]);
   assert.ok(e.dans > 0, 'dans combien de minutes arrive le rappel');
 });
-await test('journal : écran de la tâche (modifier, reporter, fait) et « Rouvrir »', async () => {
+await test('journal : écran de la tâche (modifier, fait) et « Rouvrir »', async () => {
   const app = await startApp({ stored: twoTasks() });
   await app.press('open', undefined, 'a');
   app.el('fTitle').value = 'Tâche a renommée';
   await app.press('save');
-  await app.press('open', undefined, 'a');
-  await app.press('f-post');
-  await app.press('post', 'd');
   await app.press('open', undefined, 'b');
   await app.press('f-done');
   await app.press('reopen', undefined, 'b');
-  assert.deepEqual(app.journalEntries().map(e => e.a + '/' + e.src), ['modifier/ecran-tache', 'demain/ecran-tache', 'fait/ecran-tache', 'rouvrir/faites']);
+  assert.deepEqual(app.journalEntries().map(e => e.a + '/' + e.src), ['modifier/ecran-tache', 'fait/ecran-tache', 'rouvrir/faites']);
   assert.equal(app.journalEntries()[0].title, 'Tâche a renommée', 'le titre au moment de l’action');
   assert.deepEqual([...app.journalEntries()[0].chg], ['titre'], 'ce qui a changé');
   assert.equal(JSON.parse(app.store.get('monmemo')).tasks.find(t => t.id === 'b').done, false);

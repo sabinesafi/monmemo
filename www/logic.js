@@ -92,6 +92,37 @@
   // (celle de la liste, éventuellement reportée) disparaît sans être comptée comme faite,
   // et la suivante prend sa place. Renvoie l'heure du prochain rappel.
   function skipOccurrence(t, now) { return t.rec ? nextOccurrence(t, now) : null; }
+  // ---------- Changer le jour ou l'heure du prochain rappel d'une tâche répétée ----------
+  // Deux portées, demandées à l'enregistrement : « Seulement cette fois » (next seul change) ou « Toute la série ».
+  const RULE_FIELDS = { daily: [], weekly: ['wd'], nweeks: ['wd', 'n'], mdate: ['day'], mnth: ['wd', 'nth'] };
+  // Même fréquence ? (l'heure ne compte pas, ni les réglages d'un autre type de fréquence)
+  const sameRule = (a, b) => a.type === b.type && RULE_FIELDS[a.type].every(k => a[k] === b[k]);
+  const timeOn = (date, time) => new Date(date + 'T' + (time || DEFAULT_TIME)).getTime();
+  // Dernier jour possible pour le prochain rappel : la veille de l'occurrence suivante. Plus tard, celle-ci
+  // prendrait sa place (norm) et le report serait perdu. Aujourd'hui reste toujours possible.
+  const lastDayFor = (t, now) => iso(Math.max(at(occAfter(t.rec, t.base), -1, 12), at(now, 0, 12)));
+  // « Seulement cette fois » est-il possible à cette heure ? Sinon, la raison : 'past' ou 'next'.
+  function onceProblem(t, when, now) { return when <= now ? 'past' : when >= occAfter(t.rec, t.base) ? 'next' : null; }
+  // La fréquence dont une occurrence tombe à cette date (le mardi → le jeudi, le 5 du mois → le 12…).
+  function ruleOn(rec, date) {
+    const d = new Date(date + 'T12:00'), dt = d.getDate(), r = { ...rec };
+    const lastWeek = dt + 7 > new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+    if (r.type === 'weekly' || r.type === 'nweeks' || r.type === 'mnth') r.wd = d.getDay();
+    if (r.type === 'nweeks') r.anchor = mid(d);
+    if (r.type === 'mdate') r.day = dt;
+    if (r.type === 'mnth') r.nth = dt > 28 || (rec.nth === -1 && lastWeek) ? -1 : Math.ceil(dt / 7);
+    return r;
+  }
+  // « Toute la série » : la nouvelle répétition (rec, base, next), sans modifier la tâche. Si seule l'heure change,
+  // la fréquence reste la même et un report en cours garde son jour.
+  function shiftSeries(t, date, time, now) {
+    const when = timeOn(date, time), moved = date !== iso(t.next);
+    const rec = { ...(moved ? ruleOn(t.rec, date) : t.rec), time };
+    if (when > now) return { rec, base: moved ? when : timeOn(iso(t.base), time), next: when };
+    const next = occAfter(rec, now); // heure déjà passée : la prochaine occurrence
+    return { rec, base: next, next };
+  }
+
   // mode : 'h' (+1 h), 'd' (demain même heure), 'c' (date choisie : custom). which : heure du rappel visé.
   function postpone(t, mode, custom, which, now) {
     const nt = b => {
@@ -420,12 +451,13 @@
     });
   }
   // Un mois du calendrier « Autre jour… » (mo : 0 = janvier) : son nom, le nombre de cases vides avant
-  // le 1er (semaines du lundi au dimanche) et ses jours. past : jour déjà passé, qu'on ne peut pas choisir.
-  function calendarMonth(y, mo, now) {
+  // le 1er (semaines du lundi au dimanche) et ses jours. off : jour qu'on ne peut pas choisir, déjà passé
+  // ou après le jour until (facultatif).
+  function calendarMonth(y, mo, now, until) {
     const first = new Date(y, mo, 1, 12), today = iso(now);
     const days = Array.from({ length: new Date(y, mo + 1, 0).getDate() }, (_, i) => {
       const d = new Date(y, mo, i + 1, 12), date = iso(d.getTime());
-      return { n: i + 1, date, label: fmt(d, { weekday: 'long', day: 'numeric', month: 'long' }), past: date < today, weekend: d.getDay() % 6 === 0 };
+      return { n: i + 1, date, label: fmt(d, { weekday: 'long', day: 'numeric', month: 'long' }), off: date < today || !!until && date > until, weekend: d.getDay() % 6 === 0 };
     });
     return { title: cap(fmt(first, { month: 'long', year: 'numeric' })), lead: (first.getDay() + 6) % 7, days };
   }
@@ -437,5 +469,5 @@
     return fmt(new Date(y, mo - 1, d, 12), { weekday: 'long', day: 'numeric', month: 'long' }) + ' à ' + timeLabel(time);
   }
 
-  root.MM = { FORMAT_VERSION, MIGRATIONS, migrate, H, D, WD, DEFAULT_TIME, pad, mid, iso, hm, at, matches, occAfter, anchorFor, recLabel, norm, status, overAt, nextAt, overdueAt, markDone, skipOccurrence, postpone, nid, desiredNotifications, syncPlan, deliveredToRemove, toNative, parseBackup, isValidData, readStored, backupObject, AUTO_DIR, AUTO_KEEP, autoBackupName, autoBackupList, autoBackupsToDelete, autoBackupDay, QUICK_TIMES, timeLabel, dayChoices, calendarMonth, defaultRem, remSummary, JOURNAL_VERSION, JOURNAL_DAYS, JOURNAL_MAX, taskKind, editParts, editPrint, editChanges, noteLine, shortTitle, SWIPE_START, SWIPE_DONE, swipeKind, swipeDone, journalEntry, journalAdd, journalRead, journalStored, journalExport, backupJournal, journalMerge };
+  root.MM = { FORMAT_VERSION, MIGRATIONS, migrate, H, D, WD, DEFAULT_TIME, pad, mid, iso, hm, at, matches, occAfter, anchorFor, recLabel, norm, status, overAt, nextAt, overdueAt, markDone, skipOccurrence, sameRule, timeOn, lastDayFor, onceProblem, ruleOn, shiftSeries, postpone, nid, desiredNotifications, syncPlan, deliveredToRemove, toNative, parseBackup, isValidData, readStored, backupObject, AUTO_DIR, AUTO_KEEP, autoBackupName, autoBackupList, autoBackupsToDelete, autoBackupDay, QUICK_TIMES, timeLabel, dayChoices, calendarMonth, defaultRem, remSummary, JOURNAL_VERSION, JOURNAL_DAYS, JOURNAL_MAX, taskKind, editParts, editPrint, editChanges, noteLine, shortTitle, SWIPE_START, SWIPE_DONE, swipeKind, swipeDone, journalEntry, journalAdd, journalRead, journalStored, journalExport, backupJournal, journalMerge };
 })(typeof window !== 'undefined' ? window : globalThis);

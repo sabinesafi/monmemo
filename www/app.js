@@ -261,10 +261,11 @@ function doSkip(t, src) {
   commit();
 }
 // « Supprimer » : une tâche répétée demande s'il s'agit de cette occurrence ou de toute la série.
+// Sinon, pas de confirmation (choix de Sabine) : retour à la liste, avec « Annuler ».
 function askDelete(t, src) {
   if (t.rec) { st.armed = null; st.dlg = { k: 'del-rec', id: t.id, src }; return render(); }
-  if (src === 'appui-long') return doDelete(t.id, src);
-  st.dlg = { k: 'del', id: t.id }; return paint();
+  st.view = 'home';
+  return doDelete(t.id, src);
 }
 function openTask(t) { draft = toDraft(t); st.view = 'edit'; st.dlg = null; st.menu = false; render(); }
 
@@ -312,8 +313,10 @@ function toDraft(t) {
     id: t ? t.id : null, title: t ? t.title : '', note: t ? t.note || '' : '', noteOpen: false, err: 0,
     mode: r ? 'rec' : 'rem',
     rems: r ? [] : t && t.rem.length ? t.rem.map(x => ({ id: x.id, date: iso(x.at), time: hm(x.at) })) : [newRem()],
-    rec: r ? { ...r } : { type: 'weekly', wd: n.getDay(), n: 2, day: n.getDate(), nth: 1, time: '' },
+    rec: { type: 'weekly', wd: n.getDay(), n: 2, day: n.getDate(), nth: 1, time: '', ...r },
   };
+  // Tâche répétée existante : le jour et l'heure du prochain rappel. touched : une heure a été choisie.
+  d.occ = r && !t.done ? { id: 'occ', date: iso(t.next), time: hm(t.next), from: t.next, touched: false } : null;
   d.shown = {}; // résultats déjà affichés (resultHtml)
   d.open = d.rems.length ? d.rems[0].id : null; // le rappel déplié (les autres sont résumés en une ligne)
   return d;
@@ -322,13 +325,24 @@ function toDraft(t) {
 function newRem() { return { id: uid(), ...MM.defaultRem(now()) }; }
 // Ajoute un rappel et le déplie (les autres se replient).
 function addRem() { const x = newRem(); draft.rems.push(x); draft.open = x.id; }
+const remOf = id => id === 'occ' ? draft.occ : draft.rems.find(r => r.id === id);
+// Que change l'écran à la répétition d'une tâche déjà répétée ? 'rule' : la fréquence (toujours toute la série) ;
+// 'occ' : le jour ou l'heure du prochain rappel (à demander) ; null : rien. from : le rappel à l'ouverture de l'écran.
+function recChange(t) {
+  const o = draft.occ;
+  if (!MM.sameRule(t.rec, draft.rec)) return 'rule';
+  return o.date !== iso(o.from) || o.time !== hm(o.from) ? 'occ' : null;
+}
+// Heure d'une série dont on change la fréquence : celle choisie à l'écran, sinon celle de la série
+// (pas celle d'un report en cours).
+const seriesTime = t => draft.occ.touched ? draft.occ.time : t.rec.time || MM.DEFAULT_TIME;
 function harvest() {
   if (st.view !== 'edit') return;
   const g = id => document.getElementById(id), d = draft, r = d.rec;
   if (g('fTitle')) d.title = g('fTitle').value;
   if (d.noteOpen && g('fNote')) d.note = g('fNote').value;
   // Horloge d'Android (« Autre heure… ») : une valeur vide ne change rien.
-  d.rems.forEach(x => { const tt = g('rt-' + x.id); if (tt && tt.value) x.time = tt.value; });
+  [...d.rems, ...(d.occ ? [d.occ] : [])].forEach(x => { const tt = g('rt-' + x.id); if (tt && tt.value && tt.value !== x.time) { x.time = tt.value; x.touched = true; } });
   if (g('rType')) r.type = g('rType').value;
   if (g('rWd')) r.wd = +g('rWd').value;
   if (g('rN')) r.n = Math.min(8, Math.max(2, +g('rN').value || 2));
@@ -347,22 +361,19 @@ function editHtml() {
     ${r.type === 'mnth' ? `<div class="inl">Le <select id="rNth" aria-label="Rang">${[[1, '1er'], [2, '2e'], [3, '3e'], [4, '4e'], [-1, 'dernier']].map(([v, l]) => `<option value="${v}" ${r.nth === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>` : ''}
     ${['weekly', 'nweeks', 'mnth'].includes(r.type) ? wdSel : ''}
     ${r.type === 'mdate' ? `<div class="inl">Le <input type="number" id="rDay" min="1" max="31" value="${r.day}" aria-label="Jour du mois"> de chaque mois</div>` : ''}
-    <label class="fl" for="rTime">Heure <span class="opt">vide = 9h</span></label><input type="time" id="rTime" value="${r.time}">
-    ${resultHtml('rec', esc(MM.recLabel(r)) + '<br>Prochain rappel', nx ? when(nx) : '—')}
-    ${t && t.rec && !t.done ? '<p class="hint">Ces réglages valent pour toute la série. Pour changer seulement le prochain rappel : « Reporter seulement cette fois ».</p>' : ''}`;
+    ${d.occ ? occHtml(t) : `<label class="fl" for="rTime">Heure <span class="opt">vide = 9h</span></label><input type="time" id="rTime" value="${r.time}">
+    ${resultHtml('rec', esc(MM.recLabel(r)) + '<br>Prochain rappel', nx ? when(nx) : '—')}`}`;
   const remH = d.rems.map((x, i) => remHtml(x, i, d.rems.length)).join('')
     + `<div class="chips addrem"><button class="chip" data-act="add-rem">+ Ajouter un autre rappel</button></div>`;
   // « Marquer comme faite » et « Supprimer » : rarement utilisés ici, donc rangés dans le menu ⋮ (menuHtml),
-  // impossibles à confondre avec « Enregistrer » (choix de Sabine). « Reporter » seulement pour une tâche répétée :
-  // une tâche à une date se reporte avec les boutons « Jour » et « Heure ».
-  const post = t && !t.done && !!t.rec;
+  // impossibles à confondre avec « Enregistrer » (choix de Sabine). Pas de « Reporter » : les boutons « Jour » et
+  // « Heure » suffisent, et « Enregistrer » demande la portée du changement pour une tâche répétée (askScope).
   return `<div class="bar"><button class="icon" data-act="home" aria-label="Annuler">✕</button><h2>${d.id ? 'Tâche' : 'Nouvelle tâche'}</h2><button class="btn pri" data-act="save">Enregistrer</button>${t && !t.done ? '<button class="icon" data-act="menu" aria-label="Autres actions">⋮</button>' : ''}</div>
   <div class="form">
   <label class="fl" for="fTitle">Titre</label><input id="fTitle" value="${esc(d.title)}" placeholder="Appeler le notaire" autocomplete="off" enterkeyhint="done">${d.err ? '<p class="err">Le titre est obligatoire.</p>' : ''}
   ${noteHtml(d)}
   <p class="fl">Rappels</p><div class="seg">${[['rem', 'À une date'], ['rec', 'Répéter']].map(([v, l]) => `<button data-act="mode" data-v="${v}" aria-pressed="${d.mode === v}">${l}</button>`).join('')}</div>
   ${d.mode === 'rem' ? remH : recH}
-  ${post ? '<div class="chips"><button class="btn" data-act="f-post">Reporter seulement cette fois</button></div>' : ''}
   </div>`;
 }
 // Dessine une icône au trait à partir de ses tracés SVG.
@@ -391,25 +402,57 @@ function remHtml(x, i, count) {
   // Le dernier rappel ne se retire pas : une tâche a toujours un rappel.
   const del = count === 1 ? '' : `<button class="icon" data-act="del-rem" data-id="${x.id}" aria-label="Retirer ${name.toLowerCase()}">×</button>`;
   if (x.id !== draft.open) return `<div class="remc"><button class="remo" data-act="open-rem" data-id="${x.id}"><span>${name} : <b>${sum}</b></span><span class="mod">Modifier</span></button>${del}</div>`;
-  const past = new Date(x.date + 'T' + (x.time || MM.DEFAULT_TIME)).getTime() <= now();
+  const past = MM.timeOn(x.date, x.time) <= now();
   const label = past ? `${name} déjà passé` : count > 1 ? `Tu recevras le rappel ${i + 1}` : 'Tu recevras le rappel';
-  const days = MM.dayChoices(now()), otherDay = !days.some(c => c.date === x.date);
-  const pill = (on, act, v, label, sub) => `<button class="pill${on ? ' on' : ''}" data-act="${act}" data-id="${x.id}" data-v="${v}" aria-pressed="${on}">${label}${sub ? `<small>${sub}</small>` : ''}</button>`;
-  return `<p class="fl">${count > 1 ? name + ' · ' : ''}Jour</p><div class="days">${days.map(c => pill(c.date === x.date, 'rem-day', c.date, c.label, c.sub)).join('')}${pill(otherDay, 'cal', '', 'Autre jour…', otherDay ? fdate(new Date(x.date + 'T12:00').getTime()) : 'calendrier')}</div>
-    <p class="fl">Heure</p><div class="hours">${MM.QUICK_TIMES.map(h => pill(h === x.time, 'rem-time', h, MM.timeLabel(h, true))).join('')}${otherTimeHtml('rt-' + x.id, x.time)}</div>
-    ${resultHtml(x.id, label, sum, del)}`;
+  return daysHtml(x, count > 1 ? name + ' · Jour' : 'Jour') + hoursHtml(x) + resultHtml(x.id, label, sum, del);
 }
+// Boutons « Jour » et « Heure » d'un rappel x ({ id, date, time }). until : dernier jour possible (facultatif).
+const pillHtml = (x, on, act, v, label, sub, off) => `<button class="pill${on ? ' on' : ''}" data-act="${act}" data-id="${x.id}" data-v="${v}" aria-pressed="${on}"${off ? ' disabled' : ''}>${label}${sub ? `<small>${sub}</small>` : ''}</button>`;
+function daysHtml(x, label, until) {
+  const days = MM.dayChoices(now()), otherDay = !days.some(c => c.date === x.date);
+  return `<p class="fl">${label}</p><div class="days">${days.map(c => pillHtml(x, c.date === x.date, 'rem-day', c.date, c.label, c.sub, until && c.date > until)).join('')}${pillHtml(x, otherDay, 'cal', '', 'Autre jour…', otherDay ? fdate(new Date(x.date + 'T12:00').getTime()) : 'calendrier')}</div>`;
+}
+const hoursHtml = x => `<p class="fl">Heure</p><div class="hours">${MM.QUICK_TIMES.map(h => pillHtml(x, h === x.time, 'rem-time', h, MM.timeLabel(h, true))).join('')}${otherTimeHtml('rt-' + x.id, x.time)}</div>`;
+// Tâche répétée existante : le jour et l'heure de son prochain rappel. Si la fréquence change, elle donne le jour.
+function occHtml(t) {
+  const o = draft.occ;
+  if (recChange(t) === 'rule') {
+    const rec = { ...draft.rec, time: seriesTime(t) };
+    if (rec.type === 'nweeks') rec.anchor = MM.anchorFor(now(), rec.wd);
+    const nx = MM.occAfter(rec, now());
+    return hoursHtml({ ...o, time: rec.time }) + resultHtml('occ', esc(MM.recLabel(rec)) + '<br>Prochain rappel', nx ? when(nx) : '—')
+      + '<p class="hint">Une nouvelle fréquence vaut pour toute la série.</p>';
+  }
+  const past = MM.timeOn(o.date, o.time) <= now();
+  // Tous les jours : seule l'heure se change (choix de Sabine).
+  return (t.rec.type === 'daily' ? '' : daysHtml(o, 'Jour du prochain rappel', MM.lastDayFor(t, now()))) + hoursHtml(o)
+    + resultHtml('occ', past ? 'Rappel déjà passé' : 'Prochain rappel', esc(MM.remSummary(o.date, o.time)))
+    + (t.next !== t.base ? `<p class="hint">Reporté cette fois. D'habitude : ${esc(lowerFirst(MM.recLabel(t.rec)))}.</p>` : '');
+}
+const lowerFirst = s => s[0].toLowerCase() + s.slice(1);
 
-function save() {
+// scope : portée d'un changement de jour ou d'heure d'une tâche répétée, 'once' ou 'all' (fenêtre « Ce changement
+// vaut pour… »). Sans scope, la fenêtre s'ouvre s'il y a un tel changement.
+function save(scope) {
   harvest();
   const d = draft;
   if (!d.title.trim()) { d.err = 1; render(); scrollTo(0, 0); return; } // l'erreur s'affiche en haut, sous le titre
   const isNew = !d.id;
   const t = isNew ? { id: uid(), list: 'ma-liste', title: '', note: '', done: false, created: now(), rem: [], rec: null, base: null, next: null } : byId(d.id);
   if (!t) { st.view = 'home'; render(); return; }
-  const before = MM.editParts(t);
+  const change = d.mode === 'rec' && d.occ ? recChange(t) : null;
+  // Revérifié au moment du choix : l'heure a pu passer pendant que la fenêtre était ouverte.
+  const tooLate = scope === 'once' && change === 'occ' && MM.onceProblem(t, MM.timeOn(d.occ.date, d.occ.time), now());
+  if (change === 'occ' && (!scope || tooLate)) { st.dlg = { k: 'scope' }; return paint(); }
+  const before = MM.editParts(t), once = change === 'occ' && scope === 'once' ? entry('reporter', t, 'ecran-tache') : null;
+  if (once) snap(once);
   t.title = d.title.trim(); t.note = d.note.trim();
-  if (d.mode === 'rec') {
+  if (d.mode === 'rec' && d.occ && change !== 'rule') {
+    // Même fréquence : sans changement de jour ni d'heure, un report en cours est gardé.
+    if (once) t.next = once.to = MM.timeOn(d.occ.date, d.occ.time);
+    else if (change) Object.assign(t, MM.shiftSeries(t, d.occ.date, d.occ.time, now()));
+  } else if (d.mode === 'rec') {
+    if (d.occ) d.rec.time = seriesTime(t);
     const nr = { ...d.rec };
     if (nr.type === 'nweeks') nr.anchor = (t.rec && t.rec.type === 'nweeks' && t.rec.wd === nr.wd && t.rec.n === nr.n && t.rec.anchor) ? t.rec.anchor : MM.anchorFor(now(), nr.wd);
     else delete nr.anchor;
@@ -425,8 +468,10 @@ function save() {
   const chg = isNew ? [] : MM.editChanges(before, MM.editParts(t));
   if (isNew) logAction(entry('creer', t, 'ecran-tache'));
   else if (chg.length) { const e = entry('modifier', t, 'ecran-tache'); e.chg = chg; logAction(e); }
+  if (once) logAction(once);
   st.view = 'home';
-  toast(isNew ? 'Tâche créée.' : 'Tâche enregistrée.');
+  if (once) toast('Seulement cette fois : ' + when(t.next).toLowerCase(), true);
+  else toast(isNew ? 'Tâche créée.' : change ? 'Toute la série est modifiée.' : 'Tâche enregistrée.');
   commit();
 }
 
@@ -434,19 +479,30 @@ function save() {
 // pas le jour de la semaine pendant le choix. Rien n'est changé dans la tâche avant « Choisir ce jour ».
 function openCal(x) {
   const today = iso(now()), date = x.date < today ? today : x.date;
-  st.dlg = { k: 'cal', id: x.id, date, time: x.time, y: +date.slice(0, 4), mo: +date.slice(5, 7) - 1 };
+  const t = x === draft.occ && byId(draft.id); // tâche répétée : jusqu'à la veille de l'occurrence suivante
+  st.dlg = { k: 'cal', id: x.id, date, time: x.time, until: t ? MM.lastDayFor(t, now()) : undefined, y: +date.slice(0, 4), mo: +date.slice(5, 7) - 1 };
 }
 function calHtml(g) {
-  const m = MM.calendarMonth(g.y, g.mo, now()), n = new Date(now()), sum = MM.remSummary(g.date, g.time);
+  const m = MM.calendarMonth(g.y, g.mo, now(), g.until), n = new Date(now()), sum = MM.remSummary(g.date, g.time);
   const first = g.y === n.getFullYear() && g.mo === n.getMonth();
   const arrow = (v, label, d, off) => `<button class="icon" data-act="cal-move" data-v="${v}" aria-label="${label}"${off ? ' disabled' : ''}><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg></button>`;
-  const day = d => `<button class="cd${d.weekend ? ' we' : ''}${d.date === g.date ? ' on' : ''}" data-act="cal-day" data-v="${d.date}" aria-label="${d.label}" aria-pressed="${d.date === g.date}"${d.past ? ' disabled' : ''}>${d.n}</button>`;
+  const day = d => `<button class="cd${d.weekend ? ' we' : ''}${d.date === g.date ? ' on' : ''}" data-act="cal-day" data-v="${d.date}" aria-label="${d.label}" aria-pressed="${d.date === g.date}"${d.off ? ' disabled' : ''}>${d.n}</button>`;
   return `<div class="veil mid cal" data-act="veil"><div class="dlgc" role="dialog" aria-modal="true" aria-label="Choisir un jour"><h3 aria-live="polite">${esc(sum[0].toUpperCase() + sum.slice(1))}</h3>
     <div class="cm">${arrow(-1, 'Mois précédent', 'M15 6l-6 6 6 6', first)}<b>${m.title}</b>${arrow(1, 'Mois suivant', 'M9 6l6 6-6 6')}</div>
     <div class="cw">${['lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.'].map(x => `<span>${x}</span>`).join('')}</div>
     <div class="cg">${'<span></span>'.repeat(m.lead)}${m.days.map(day).join('')}</div>
     <div class="hours">${MM.QUICK_TIMES.map(h => `<button class="pill${h === g.time ? ' on' : ''}" data-act="cal-time" data-v="${h}" aria-pressed="${h === g.time}">${MM.timeLabel(h, true)}</button>`).join('')}${otherTimeHtml('calT', g.time)}</div>
     <div class="cf"><button class="btn" data-act="close">Annuler</button><button class="btn pri" data-act="cal-ok">Choisir ce jour</button></div></div></div>`;
+}
+
+// « Ce changement vaut pour… » : chaque choix dit son résultat (choix de Sabine).
+function scopeHtml() {
+  const t = byId(draft.id), o = draft.occ, at = MM.timeOn(o.date, o.time), sum = MM.remSummary(o.date, o.time);
+  const s = MM.shiftSeries(t, o.date, o.time, now()), problem = MM.onceProblem(t, at, now());
+  const why = { past: 'Impossible : cette heure est déjà passée.', next: 'Impossible : le rappel suivant arrive avant.' }[problem];
+  const all = lowerFirst(MM.recLabel(s.rec)) + (s.next !== at ? ', dès ' + lowerFirst(dayLabel(s.next)) : '');
+  return `<div class="veil mid" data-act="veil"><div class="dlgc" role="dialog" aria-modal="true"><h3>Ce changement vaut pour…</h3>
+    <div class="col"><button class="btn pri two" data-act="scope-once"${why ? ' disabled' : ''}>Seulement cette fois<small>${esc(why || sum)}</small></button><button class="btn out two" data-act="scope-all">Toute la série<small>${esc(all)}</small></button><button class="btn" data-act="close">Annuler</button></div></div></div>`;
 }
 
 function dlgHtml() {
@@ -463,8 +519,8 @@ function dlgHtml() {
       <p>Tâche répétée : ${esc(MM.recLabel(t.rec).toLowerCase())}.<br>Prochain rappel : ${esc(when(t.next).toLowerCase())}.</p>
       <div class="col"><button class="btn pri" data-act="del-occ">Seulement cette fois</button><button class="btn out" data-act="del-all">Toute la série</button><button class="btn" data-act="close">Annuler</button></div></div></div>`;
   }
-  if (g.k === 'del') c = `<h3>Supprimer cette tâche ?</h3><p>Ses rappels seront annulés.</p><button class="btn pri" data-act="del-ok">Supprimer</button><button class="btn" data-act="close">Annuler</button>`;
   if (g.k === 'cal') return calHtml(g);
+  if (g.k === 'scope') return scopeHtml();
   if (g.k === 'import') c = `<h3>Importer cette sauvegarde ?</h3><p>${g.count} tâche${g.count > 1 ? 's' : ''}, exportée${g.count > 1 ? 's' : ''} ${esc(g.when)}. Elle remplacera toutes tes données actuelles.</p><button class="btn pri" data-act="import-ok">Remplacer mes données</button><button class="btn" data-act="close">Annuler</button>`;
   if (g.k === 'autos') c = `<h3>Restaurer une copie automatique</h3>
     ${g.items.length ? `<p class="hint">Chaque copie contient tes tâches telles qu'après la dernière modification de ce jour-là.</p>${g.items.map(autoItemHtml).join('')}` : '<p>Aucune copie automatique trouvée.</p>'}
@@ -587,6 +643,7 @@ document.addEventListener('click', e => {
       t.done = false; t.doneAt = null; toast('Tâche rouverte.', true); return commit();
     }
     case 'save': return save();
+    case 'scope-once': case 'scope-all': st.dlg = null; return save(a === 'scope-once' ? 'once' : 'all');
     case 'mode': harvest(); draft.mode = b.dataset.v; if (draft.mode === 'rem' && !draft.rems.length) addRem(); return render();
     case 'note':
       harvest(); draft.noteOpen = !draft.noteOpen; render();
@@ -595,22 +652,22 @@ document.addEventListener('click', e => {
     case 'add-rem': harvest(); addRem(); return render();
     case 'open-rem': harvest(); draft.open = id; return render();
     case 'rem-day': case 'rem-time': {
-      harvest(); const x = draft.rems.find(r => r.id === id);
-      if (x) x[a === 'rem-day' ? 'date' : 'time'] = b.dataset.v;
+      harvest(); const x = remOf(id);
+      if (x && a === 'rem-day') x.date = b.dataset.v;
+      if (x && a === 'rem-time') { x.time = b.dataset.v; x.touched = true; }
       return render();
     }
-    case 'cal': { harvest(); const x = draft.rems.find(r => r.id === id); if (x) openCal(x); return paint(); }
+    case 'cal': { harvest(); const x = remOf(id); if (x) openCal(x); return paint(); }
     case 'cal-move': { const d = new Date(st.dlg.y, st.dlg.mo + +b.dataset.v, 1); st.dlg.y = d.getFullYear(); st.dlg.mo = d.getMonth(); return paint(); }
     case 'cal-day': st.dlg.date = b.dataset.v; return paint();
     case 'cal-time': st.dlg.time = b.dataset.v; return paint();
     case 'cal-ok': {
-      const g = st.dlg, x = draft.rems.find(r => r.id === g.id);
-      harvest(); if (x) { x.date = g.date; x.time = g.time; }
+      const g = st.dlg, x = remOf(g.id);
+      harvest(); if (x) { if (x.time !== g.time) x.touched = true; x.date = g.date; x.time = g.time; }
       st.dlg = null; return render();
     }
     case 'del-rem': harvest(); draft.rems = draft.rems.filter(x => x.id !== id); if (draft.open === id) draft.open = null; return render();
     case 'f-done': { st.menu = false; const x = byId(draft.id); st.view = 'home'; return x && doDone(x, 'ecran-tache'); }
-    case 'f-post': st.dlg = { k: 'post', id: draft.id, src: 'ecran-tache' }; return paint();
     case 'row-post': return t && doPostpone(t, b.dataset.v, null, MM.overAt(t, now()), 'liste');
     case 'row-post-c': if (t) { st.dlg = { k: 'post', id: t.id, src: 'liste' }; paint(); } return;
     case 'f-del': { st.menu = false; const x = byId(draft.id); return x && askDelete(x, 'ecran-tache'); }
@@ -621,7 +678,6 @@ document.addEventListener('click', e => {
       const g = st.dlg, x = byId(g.id); st.dlg = null; st.view = 'home';
       return x && doPostpone(x, 'c', new Date(dd + 'T' + hh).getTime(), null, g.src);
     }
-    case 'del-ok': { const x = st.dlg.id; st.dlg = null; st.view = 'home'; return doDelete(x, 'ecran-tache'); }
     case 'row-del': return t && askDelete(t, 'appui-long');
     case 'del-occ': case 'del-all': {
       const g = st.dlg, x = byId(g.id); st.dlg = null; st.view = 'home';
