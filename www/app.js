@@ -413,15 +413,15 @@ function daysHtml(x, label, until) {
   return `<p class="fl">${label}</p><div class="days">${days.map(c => pillHtml(x, c.date === x.date, 'rem-day', c.date, c.label, c.sub, until && c.date > until)).join('')}${pillHtml(x, otherDay, 'cal', '', 'Autre jour…', otherDay ? fdate(new Date(x.date + 'T12:00').getTime()) : 'calendrier')}</div>`;
 }
 const hoursHtml = x => `<p class="fl">Heure</p><div class="hours">${MM.QUICK_TIMES.map(h => pillHtml(x, h === x.time, 'rem-time', h, MM.timeLabel(h, true))).join('')}${otherTimeHtml('rt-' + x.id, x.time)}</div>`;
+const STILL_PENDING = 'Le rappel en attente reste à cocher.';
 // Tâche répétée existante : le jour et l'heure de son prochain rappel. Si la fréquence change, elle donne le jour.
 function occHtml(t) {
   const o = draft.occ;
   if (recChange(t) === 'rule') {
-    const rec = { ...draft.rec, time: seriesTime(t) };
-    if (rec.type === 'nweeks') rec.anchor = MM.anchorFor(now(), rec.wd);
-    const nx = MM.occAfter(rec, now());
+    const s = MM.changeRule(t, { ...draft.rec, time: seriesTime(t) }, now()), rec = s.rec, pending = s.next <= now();
+    const nx = pending ? MM.occAfter(rec, now()) : s.next;
     return hoursHtml({ ...o, time: rec.time }) + resultHtml('occ', esc(MM.recLabel(rec)) + '<br>Prochain rappel', nx ? when(nx) : '—')
-      + '<p class="hint">Une nouvelle fréquence vaut pour toute la série.</p>';
+      + `<p class="hint">Une nouvelle fréquence vaut pour toute la série.${pending ? ' ' + STILL_PENDING : ''}</p>`;
   }
   const past = MM.timeOn(o.date, o.time) <= now();
   // Tous les jours : seule l'heure se change (choix de Sabine).
@@ -451,13 +451,12 @@ function save(scope) {
     // Même fréquence : sans changement de jour ni d'heure, un report en cours est gardé.
     if (once) t.next = once.to = MM.timeOn(d.occ.date, d.occ.time);
     else if (change) Object.assign(t, MM.shiftSeries(t, d.occ.date, d.occ.time, now()));
+  } else if (change === 'rule') {
+    Object.assign(t, MM.changeRule(t, { ...d.rec, time: seriesTime(t) }, now()));
   } else if (d.mode === 'rec') {
-    if (d.occ) d.rec.time = seriesTime(t);
     const nr = { ...d.rec };
-    if (nr.type === 'nweeks') nr.anchor = (t.rec && t.rec.type === 'nweeks' && t.rec.wd === nr.wd && t.rec.n === nr.n && t.rec.anchor) ? t.rec.anchor : MM.anchorFor(now(), nr.wd);
-    else delete nr.anchor;
-    if (JSON.stringify(t.rec) !== JSON.stringify(nr)) { t.base = t.next = null; }
-    t.rec = nr; t.rem = [];
+    if (nr.type === 'nweeks') nr.anchor = MM.anchorFor(now(), nr.wd);
+    t.rec = nr; t.rem = []; t.base = t.next = null; // nouvelle répétition : norm calcule le premier rappel
   } else {
     t.rec = null; t.base = t.next = null;
     t.rem = d.rems.map(x => ({ id: x.id, at: new Date(x.date + 'T' + (x.time || MM.DEFAULT_TIME)).getTime() }));
@@ -500,7 +499,7 @@ function scopeHtml() {
   const t = byId(draft.id), o = draft.occ, at = MM.timeOn(o.date, o.time), sum = MM.remSummary(o.date, o.time);
   const s = MM.shiftSeries(t, o.date, o.time, now()), problem = MM.onceProblem(t, at, now());
   const why = { past: 'Impossible : cette heure est déjà passée.', next: 'Impossible : le rappel suivant arrive avant.' }[problem];
-  const all = lowerFirst(MM.recLabel(s.rec)) + (s.next !== at ? ', dès ' + lowerFirst(dayLabel(s.next)) : '');
+  const all = lowerFirst(MM.recLabel(s.rec)) + (s.next !== at ? ', dès ' + lowerFirst(dayLabel(s.next)) : s.next <= now() ? '. ' + STILL_PENDING : '');
   return `<div class="veil mid" data-act="veil"><div class="dlgc" role="dialog" aria-modal="true"><h3>Ce changement vaut pour…</h3>
     <div class="col"><button class="btn pri two" data-act="scope-once"${why ? ' disabled' : ''}>Seulement cette fois<small>${esc(why || sum)}</small></button><button class="btn out two" data-act="scope-all">Toute la série<small>${esc(all)}</small></button><button class="btn" data-act="close">Annuler</button></div></div></div>`;
 }

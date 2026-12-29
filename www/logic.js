@@ -118,8 +118,21 @@
   function shiftSeries(t, date, time, now) {
     const when = timeOn(date, time), moved = date !== iso(t.next);
     const rec = { ...(moved ? ruleOn(t.rec, date) : t.rec), time };
-    if (when > now) return { rec, base: moved ? when : timeOn(iso(t.base), time), next: when };
+    // Un rappel en attente le reste jusqu'à ce qu'il soit coché (choix de Sabine), même si l'heure choisie est passée.
+    if (when > now || t.next <= now) return { rec, base: moved ? when : timeOn(iso(t.base), time), next: when };
     const next = occAfter(rec, now); // heure déjà passée : la prochaine occurrence
+    return { rec, base: next, next };
+  }
+
+  // Nouvelle fréquence d'une tâche déjà répétée : la nouvelle répétition (rec, base, next), sans modifier la tâche.
+  function changeRule(t, rule, now) {
+    const rec = { ...rule };
+    delete rec.anchor;
+    // « Toutes les N semaines », même jour de la semaine : on compte à partir du rappel déjà prévu, pour ne pas le sauter.
+    const keep = rec.type === 'nweeks' && ['weekly', 'nweeks'].includes(t.rec.type) && t.rec.wd === rec.wd;
+    if (rec.type === 'nweeks') rec.anchor = keep ? mid(t.base) : anchorFor(now, rec.wd);
+    if (t.next <= now) return { rec, base: t.base, next: t.next }; // en attente : le reste, comme dans shiftSeries
+    const next = occAfter(rec, keep ? Math.max(now, mid(t.base) - 1) : now);
     return { rec, base: next, next };
   }
 
@@ -469,5 +482,5 @@
     return fmt(new Date(y, mo - 1, d, 12), { weekday: 'long', day: 'numeric', month: 'long' }) + ' à ' + timeLabel(time);
   }
 
-  root.MM = { FORMAT_VERSION, MIGRATIONS, migrate, H, D, WD, DEFAULT_TIME, pad, mid, iso, hm, at, matches, occAfter, anchorFor, recLabel, norm, status, overAt, nextAt, overdueAt, markDone, skipOccurrence, sameRule, timeOn, lastDayFor, onceProblem, ruleOn, shiftSeries, postpone, nid, desiredNotifications, syncPlan, deliveredToRemove, toNative, parseBackup, isValidData, readStored, backupObject, AUTO_DIR, AUTO_KEEP, autoBackupName, autoBackupList, autoBackupsToDelete, autoBackupDay, QUICK_TIMES, timeLabel, dayChoices, calendarMonth, defaultRem, remSummary, JOURNAL_VERSION, JOURNAL_DAYS, JOURNAL_MAX, taskKind, editParts, editPrint, editChanges, noteLine, shortTitle, SWIPE_START, SWIPE_DONE, swipeKind, swipeDone, journalEntry, journalAdd, journalRead, journalStored, journalExport, backupJournal, journalMerge };
+  root.MM = { FORMAT_VERSION, MIGRATIONS, migrate, H, D, WD, DEFAULT_TIME, pad, mid, iso, hm, at, matches, occAfter, anchorFor, recLabel, norm, status, overAt, nextAt, overdueAt, markDone, skipOccurrence, sameRule, timeOn, lastDayFor, onceProblem, ruleOn, shiftSeries, changeRule, postpone, nid, desiredNotifications, syncPlan, deliveredToRemove, toNative, parseBackup, isValidData, readStored, backupObject, AUTO_DIR, AUTO_KEEP, autoBackupName, autoBackupList, autoBackupsToDelete, autoBackupDay, QUICK_TIMES, timeLabel, dayChoices, calendarMonth, defaultRem, remSummary, JOURNAL_VERSION, JOURNAL_DAYS, JOURNAL_MAX, taskKind, editParts, editPrint, editChanges, noteLine, shortTitle, SWIPE_START, SWIPE_DONE, swipeKind, swipeDone, journalEntry, journalAdd, journalRead, journalStored, journalExport, backupJournal, journalMerge };
 })(typeof window !== 'undefined' ? window : globalThis);

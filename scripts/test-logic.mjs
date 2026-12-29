@@ -530,6 +530,30 @@ test('toute la série : une heure déjà passée donne la prochaine occurrence',
   const s = MM.shiftSeries(series({ type: 'daily' }, '2026-12-28T12:00'), '2026-12-28', '08:00', T('2026-12-28T10:00'));
   assert.deepEqual([s.base, s.next], [T('2026-12-29T08:00'), T('2026-12-29T08:00')]);
 });
+test('toute la série : un rappel en attente le reste quand l’heure change', () => {
+  const now = T('2026-12-29T10:00'), t = series({ type: 'weekly', wd: 1 }, '2026-12-28T09:00');
+  Object.assign(t, MM.shiftSeries(t, '2026-12-28', '18:00', now));
+  MM.norm(t, now);
+  assert.equal(MM.status(t, now), 'over');
+  assert.equal(MM.markDone(t, now), T('2027-01-04T18:00'));
+});
+test('nouvelle fréquence : un rappel en attente le reste, et le suivant suit la nouvelle fréquence', () => {
+  const now = T('2026-12-29T10:00'), t = series({ type: 'weekly', wd: 1 }, '2026-12-28T09:00');
+  Object.assign(t, MM.changeRule(t, { type: 'mdate', day: 15, time: '09:00' }, now));
+  MM.norm(t, now);
+  assert.deepEqual([t.next, MM.status(t, now)], [T('2026-12-28T09:00'), 'over']);
+  assert.equal(MM.markDone(t, now), T('2027-01-15T09:00'));
+});
+test('« toutes les N semaines » : part du rappel déjà prévu, sans le sauter', () => {
+  const now = T('2026-12-29T10:00'), tue = { wd: 2, time: '09:00' };
+  const go = (from, next, to, base = next) => { const s = MM.changeRule(series({ ...tue, ...from }, next, base), { ...tue, ...to }, now); return [MM.iso(s.next), ...occs(s.rec, s.next, 2).map(x => x.slice(0, 10))]; };
+  const every = n => ({ type: 'nweeks', n, anchor: T('2027-01-05T00:00') });
+  assert.deepEqual(go({ type: 'weekly' }, '2027-01-05T09:00', every(2)), ['2027-01-05', '2027-01-19', '2027-02-02']);
+  assert.deepEqual(go(every(2), '2027-01-05T09:00', every(3)), ['2027-01-05', '2027-01-26', '2027-02-16']);
+  assert.deepEqual(go(every(3), '2027-01-19T09:00', every(2)), ['2027-01-19', '2027-02-02', '2027-02-16'], 'pas de rappel ajouté avant celui prévu');
+  // Autre jour de la semaine : à partir du prochain jeudi, comme avant.
+  assert.deepEqual(go({ type: 'weekly' }, '2027-01-05T09:00', { ...every(2), wd: 4 }), ['2026-12-31', '2027-01-14', '2027-01-28']);
+});
 test('même fréquence : l’heure et les réglages d’un autre type ne comptent pas', () => {
   assert.ok(MM.sameRule({ type: 'daily', wd: 1, time: '09:00' }, { type: 'daily', wd: 3, time: '10:00' }));
   assert.ok(!MM.sameRule({ type: 'weekly', wd: 1 }, { type: 'weekly', wd: 3 }));

@@ -835,8 +835,9 @@ await test('répétée tous les jours : seule l’heure se change ; une heure pa
   await app.press('save');
   assert.match(app.dlg(), /scope-once" disabled/);
   assert.ok(app.dlg().includes('Impossible : cette heure est déjà passée.'));
+  assert.ok(app.dlg().includes('Le rappel en attente reste à cocher.'));
   await app.press('scope-all');
-  assert.ok(stored(app)[0].next > inDays(0, 12));
+  assert.equal(stored(app)[0].next, inDays(0, 0) + 60000, 'le rappel en attente le reste');
 });
 // Mardi 29 décembre 2026 ; tâche répétée chaque lundi à 9h, prochaine occurrence le 4 janvier.
 const T = s => new Date(s).getTime();
@@ -881,6 +882,25 @@ await test('répétée : un rappel déjà reporté peut l’être de nouveau', a
   const app = await startApp({ at: T('2026-12-29T10:00'), stored: monday('2027-01-06T19:00') });
   await shift(app, '2027-01-07', '11:00', 'scope-once');
   assert.deepEqual(dates(app, 2), ['2027-01-07 11:00', '2027-01-11 09:00']);
+});
+await test('répétée : passer à « toutes les 2 semaines » garde le rappel prévu, comme l’écran l’annonce', async () => {
+  const app = await startApp({ at: T('2026-12-29T10:00'), stored: recAt({ type: 'weekly', wd: 2 }, '2027-01-05T09:00') });
+  await openTask(app, 'w');
+  app.el('rType').value = 'nweeks'; app.el('rN').value = '2';
+  await app.change('rType');
+  assert.ok(app.html().includes('mar. 5 janv. 09:00'));
+  await app.press('save');
+  assert.deepEqual(dates(app), ['2027-01-05 09:00', '2027-01-19 09:00', '2027-02-02 09:00']);
+});
+await test('répétée en attente : changer la fréquence la laisse « En attente », et l’écran le dit', async () => {
+  const app = await startApp({ at: T('2026-12-29T10:00'), stored: recAt({ type: 'weekly', wd: 1 }, '2026-12-28T09:00') });
+  await openTask(app, 'w');
+  app.el('rType').value = 'daily';
+  await app.change('rType');
+  assert.ok(app.html().includes('Le rappel en attente reste à cocher.') && app.html().includes('Demain 09:00'));
+  await app.press('save');
+  assert.ok(stored(app)[0].next <= T('2026-12-29T10:00'));
+  assert.equal(dates(app, 1)[0], '2026-12-30 09:00');
 });
 await test('« Annuler » une suppression remet les mêmes notifications', async () => {
   const app = await startApp({ at: T('2026-12-29T10:00'), stored: monday('2027-01-06T19:00') });
