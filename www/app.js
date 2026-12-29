@@ -314,6 +314,7 @@ function toDraft(t) {
     rems: r ? [] : t && t.rem.length ? t.rem.map(x => ({ id: x.id, date: iso(x.at), time: hm(x.at) })) : [newRem()],
     rec: r ? { ...r } : { type: 'weekly', wd: n.getDay(), n: 2, day: n.getDate(), nth: 1, time: '' },
   };
+  d.shown = {}; // résultats déjà affichés (resultHtml)
   d.open = d.rems.length ? d.rems[0].id : null; // le rappel déplié (les autres sont résumés en une ligne)
   return d;
 }
@@ -347,31 +348,42 @@ function editHtml() {
     ${['weekly', 'nweeks', 'mnth'].includes(r.type) ? wdSel : ''}
     ${r.type === 'mdate' ? `<div class="inl">Le <input type="number" id="rDay" min="1" max="31" value="${r.day}" aria-label="Jour du mois"> de chaque mois</div>` : ''}
     <label class="fl" for="rTime">Heure <span class="opt">vide = 9h</span></label><input type="time" id="rTime" value="${r.time}">
-    <p class="prev">${esc(MM.recLabel(r))}<br>Prochain rappel : <b>${nx ? when(nx) : '—'}</b></p>
-    ${t && t.rec && !t.done ? '<p class="hint">Ces réglages valent pour toute la série. Pour changer seulement le prochain rappel : « Reporter ».</p>' : ''}`;
+    ${resultHtml('rec', esc(MM.recLabel(r)) + '<br>Prochain rappel', nx ? when(nx) : '—')}
+    ${t && t.rec && !t.done ? '<p class="hint">Ces réglages valent pour toute la série. Pour changer seulement le prochain rappel : « Reporter seulement cette fois ».</p>' : ''}`;
   const remH = d.rems.map((x, i) => remHtml(x, i, d.rems.length)).join('')
-    + `<div class="chips"><button class="chip" data-act="add-rem">+ Ajouter un autre rappel</button></div>`;
-  // Barre du bas d'une tâche existante. « Reporter » seulement pour une tâche répétée (ce rappel-ci, pas la série) :
+    + `<div class="chips addrem"><button class="chip" data-act="add-rem">+ Ajouter un autre rappel</button></div>`;
+  // « Marquer comme faite » et « Supprimer » : rarement utilisés ici, donc rangés dans le menu ⋮ (menuHtml),
+  // impossibles à confondre avec « Enregistrer » (choix de Sabine). « Reporter » seulement pour une tâche répétée :
   // une tâche à une date se reporte avec les boutons « Jour » et « Heure ».
   const post = t && !t.done && !!t.rec;
-  return `<div class="bar"><button class="icon" data-act="home" aria-label="Annuler">✕</button><h2>${d.id ? 'Tâche' : 'Nouvelle tâche'}</h2><button class="btn ${post ? 'soft' : 'pri'}" data-act="save">Enregistrer</button></div>
+  return `<div class="bar"><button class="icon" data-act="home" aria-label="Annuler">✕</button><h2>${d.id ? 'Tâche' : 'Nouvelle tâche'}</h2><button class="btn pri" data-act="save">Enregistrer</button>${t && !t.done ? '<button class="icon" data-act="menu" aria-label="Autres actions">⋮</button>' : ''}</div>
   <div class="form">
   <label class="fl" for="fTitle">Titre</label><input id="fTitle" value="${esc(d.title)}" placeholder="Appeler le notaire" autocomplete="off" enterkeyhint="done">${d.err ? '<p class="err">Le titre est obligatoire.</p>' : ''}
   ${noteHtml(d)}
   <p class="fl">Rappels</p><div class="seg">${[['rem', 'À une date'], ['rec', 'Répéter']].map(([v, l]) => `<button data-act="mode" data-v="${v}" aria-pressed="${d.mode === v}">${l}</button>`).join('')}</div>
   ${d.mode === 'rem' ? remH : recH}
-  </div>${t && !t.done ? `<div class="abar"><button class="btn ghost danger" data-act="f-del">Supprimer</button><button class="btn ok" data-act="f-done">✓ Fait</button>${post ? '<button class="btn pri" data-act="f-post">Reporter</button>' : ''}</div>` : ''}`;
+  ${post ? '<div class="chips"><button class="btn" data-act="f-post">Reporter seulement cette fois</button></div>' : ''}
+  </div>`;
 }
-// La note, rarement utilisée, est repliée sur une ligne ; un appui l'ouvre ou la referme.
+// Dessine une icône au trait à partir de ses tracés SVG.
+const icon = paths => `<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
+// La note, rarement modifiée : son texte entier est affiché, et un appui ouvre le champ. Sans note : une seule ligne.
 function noteHtml(d) {
-  const line = MM.noteLine(d.note);
-  const label = d.noteOpen ? '<b>Note</b>' : line ? `<b>Note</b> : ${esc(line)}` : '<b>Ajouter une note</b>';
-  return `<button class="fold" data-act="note" aria-expanded="${d.noteOpen}"><span>${label}</span><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>${d.noteOpen ? `<textarea id="fNote" rows="3" aria-label="Note">${esc(d.note)}</textarea>` : ''}`;
+  const text = d.note.trim();
+  if (!d.noteOpen && text) return `<button class="fold" data-act="note" aria-expanded="false"><b>Note</b><span class="mod">Modifier</span><span class="full">${esc(text)}</span></button>`;
+  return `<button class="fold" data-act="note" aria-expanded="${d.noteOpen}"><b>${d.noteOpen ? 'Note' : 'Ajouter une note'}</b>${icon('<path d="M6 9l6 6 6-6"/>')}</button>${d.noteOpen ? `<textarea id="fNote" rows="3" aria-label="Note">${esc(d.note)}</textarea>` : ''}`;
 }
 // « Autre heure… » : l'horloge d'Android, posée (invisible) sur le bouton. Affiche l'heure si elle n'a pas de bouton.
 function otherTimeHtml(id, time) {
   const other = !MM.QUICK_TIMES.includes(time), label = other ? MM.timeLabel(time, true) : 'Autre heure…';
   return `<label class="pill${other ? ' on' : ''}">${label}${other ? '<small>autre heure</small>' : ''}<input type="time" id="${id}" value="${time}" aria-label="${label}"></label>`;
+}
+// Résultat des choix faits au-dessus (choix de Sabine) : une bulle dont la pointe part des boutons, et qui
+// s'éclaire quand le résultat change. key : le rappel concerné ; draft.shown garde le dernier résultat affiché.
+function resultHtml(key, label, result, extra = '') {
+  const changed = key in draft.shown && draft.shown[key] !== label + result;
+  draft.shown[key] = label + result;
+  return `<div class="prev${changed ? ' changed' : ''}">${icon('<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 21h4"/>')}<p>${label}<b>${result}</b></p>${extra}</div>`;
 }
 // Un rappel « À une date » : déplié (boutons des jours et des heures), ou résumé en une ligne.
 function remHtml(x, i, count) {
@@ -379,11 +391,13 @@ function remHtml(x, i, count) {
   // Le dernier rappel ne se retire pas : une tâche a toujours un rappel.
   const del = count === 1 ? '' : `<button class="icon" data-act="del-rem" data-id="${x.id}" aria-label="Retirer ${name.toLowerCase()}">×</button>`;
   if (x.id !== draft.open) return `<div class="remc"><button class="remo" data-act="open-rem" data-id="${x.id}"><span>${name} : <b>${sum}</b></span><span class="mod">Modifier</span></button>${del}</div>`;
+  const past = new Date(x.date + 'T' + (x.time || MM.DEFAULT_TIME)).getTime() <= now();
+  const label = past ? `${name} déjà passé` : count > 1 ? `Tu recevras le rappel ${i + 1}` : 'Tu recevras le rappel';
   const days = MM.dayChoices(now()), otherDay = !days.some(c => c.date === x.date);
   const pill = (on, act, v, label, sub) => `<button class="pill${on ? ' on' : ''}" data-act="${act}" data-id="${x.id}" data-v="${v}" aria-pressed="${on}">${label}${sub ? `<small>${sub}</small>` : ''}</button>`;
   return `<p class="fl">${count > 1 ? name + ' · ' : ''}Jour</p><div class="days">${days.map(c => pill(c.date === x.date, 'rem-day', c.date, c.label, c.sub)).join('')}${pill(otherDay, 'cal', '', 'Autre jour…', otherDay ? fdate(new Date(x.date + 'T12:00').getTime()) : 'calendrier')}</div>
     <p class="fl">Heure</p><div class="hours">${MM.QUICK_TIMES.map(h => pill(h === x.time, 'rem-time', h, MM.timeLabel(h, true))).join('')}${otherTimeHtml('rt-' + x.id, x.time)}</div>
-    <div class="prev remsum"><span>${name} : <b>${sum}</b></span>${del}</div>`;
+    ${resultHtml(x.id, label, sum, del)}`;
 }
 
 function save() {
@@ -461,10 +475,15 @@ function dlgHtml() {
 
 // Affiche le message tout de suite (paint), sans attendre le prochain rafraîchissement de l'écran.
 function toast(msg, undo) { st.toast = { msg, undo }; clearTimeout(toastTimer); toastTimer = setTimeout(() => { st.toast = null; paint(); }, 5000); paint(); }
+// Menu ⋮ : sur l'écran d'une tâche, les deux actions rares ; sur la liste, les tâches faites et les sauvegardes.
+function menuHtml() {
+  if (st.view === 'edit') return `<div class="menu"><button data-act="f-done">${icon('<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.8"/>')}Marquer comme faite</button><button data-act="f-del">${icon('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>')}Supprimer la tâche</button></div>`;
+  return `<div class="menu"><button data-act="done-view">Tâches faites (${data.tasks.filter(t => t.done).length})</button><button data-act="export">Exporter mes données</button><button data-act="export-journal">Exporter le journal</button><button data-act="import">Importer une sauvegarde</button><button data-act="autos">Restaurer une copie automatique</button></div>`;
+}
 function paint() {
   const q = id => document.getElementById(id);
   q('dlg').innerHTML = dlgHtml();
-  q('menu').innerHTML = st.menu ? `<div class="menu"><button data-act="done-view">Tâches faites (${data.tasks.filter(t => t.done).length})</button><button data-act="export">Exporter mes données</button><button data-act="export-journal">Exporter le journal</button><button data-act="import">Importer une sauvegarde</button><button data-act="autos">Restaurer une copie automatique</button></div>` : '';
+  q('menu').innerHTML = st.menu ? menuHtml() : '';
   q('toast').innerHTML = st.toast ? `<div class="ts"><span>${esc(st.toast.msg)}</span>${st.toast.undo ? '<button data-act="undo">Annuler</button>' : ''}</div>` : '';
 }
 // Défilement (choix de Sabine) : un autre écran (tâche, tâches faites) s'ouvre toujours en haut ;
@@ -547,7 +566,7 @@ document.addEventListener('click', e => {
   if (swallowClick) { swallowClick = false; return; } // le relâchement qui suit un appui long ou un balayage n'ouvre pas la tâche
   const b = e.target.closest('[data-act]');
   if (st.armed && !b) { st.armed = null; render(); }
-  if (st.menu && !(b && b.closest('.menu')) && !(b && b.dataset.act === 'menu')) { st.menu = false; paint(); }
+  if (st.menu && !(b && b.closest('.menu')) && !(b && b.dataset.act === 'menu')) { st.menu = false; return paint(); } // l'appui à côté ferme le menu, sans rien déclencher dessous
   if (!b) return;
   const a = b.dataset.act, id = b.dataset.id, t = id && byId(id);
   // Après un appui long, le bouton « Supprimer » est affiché : tout autre appui le fait disparaître, sans rien faire d'autre.
@@ -555,9 +574,12 @@ document.addEventListener('click', e => {
   if (a === 'veil' && e.target !== b) return;
   switch (a) {
     case 'menu': st.menu = !st.menu; return paint();
-    case 'new': draft = toDraft(null); st.view = 'edit'; render(); document.getElementById('fTitle').focus(); return;
+    case 'new': draft = toDraft(null); st.view = 'edit'; render(); document.getElementById('fTitle').focus({ preventScroll: true }); return; // le titre est déjà en haut : ne pas défiler
     case 'open': return t && openTask(t);
-    case 'check': return t && doDone(t, 'liste');
+    case 'check': {
+      const li = b.closest('.sw');
+      return t && (li ? slideDone(t, li.firstElementChild, 'liste') : doDone(t, 'liste'));
+    }
     case 'home': st.view = 'home'; return render();
     case 'done-view': st.menu = false; st.view = 'done'; return render();
     case 'reopen': {
@@ -587,11 +609,11 @@ document.addEventListener('click', e => {
       st.dlg = null; return render();
     }
     case 'del-rem': harvest(); draft.rems = draft.rems.filter(x => x.id !== id); if (draft.open === id) draft.open = null; return render();
-    case 'f-done': { const x = byId(draft.id); st.view = 'home'; return x && doDone(x, 'ecran-tache'); }
+    case 'f-done': { st.menu = false; const x = byId(draft.id); st.view = 'home'; return x && doDone(x, 'ecran-tache'); }
     case 'f-post': st.dlg = { k: 'post', id: draft.id, src: 'ecran-tache' }; return paint();
     case 'row-post': return t && doPostpone(t, b.dataset.v, null, MM.overAt(t, now()), 'liste');
     case 'row-post-c': if (t) { st.dlg = { k: 'post', id: t.id, src: 'liste' }; paint(); } return;
-    case 'f-del': { const x = byId(draft.id); return x && askDelete(x, 'ecran-tache'); }
+    case 'f-del': { st.menu = false; const x = byId(draft.id); return x && askDelete(x, 'ecran-tache'); }
     case 'post': { const g = st.dlg, x = byId(g.id); st.dlg = null; st.view = 'home'; return x && doPostpone(x, b.dataset.v, null, null, g.src); }
     case 'post-c': {
       const dd = document.getElementById('pD').value, hh = document.getElementById('pT').value || MM.DEFAULT_TIME;
@@ -640,7 +662,18 @@ document.addEventListener('change', e => {
 //   (MM.swipeDone), la tâche est faite. Un geste surtout vertical reste un défilement (MM.swipeKind).
 // Les boutons de la ligne (case ronde, « Supprimer », boutons de report) ne lancent aucun geste.
 const LONG_PRESS = 500, MOVE_TOLERANCE = 10; // ms ; pixels (au-delà, c'est un défilement ou un balayage)
-const SWIPE_HOLD = 500; // ms : temps pendant lequel « ✓ Fait » reste visible après le lâcher
+const SWIPE_HOLD = 500; // ms : temps pendant lequel « ✓ Fait » reste visible après le lâcher (ou après l'appui sur le rond)
+// Fait glisser la ligne (el) jusqu'au bout : « ✓ Fait » reste affiché un moment, puis la tâche est faite et quitte
+// la liste. Même animation pour le balayage et pour le rond. Un deuxième appui pendant l'animation ne compte pas
+// (sinon une tâche répétée serait faite deux fois).
+const sliding = new Set();
+function slideDone(t, el, src) {
+  if (sliding.has(t.id)) return;
+  sliding.add(t.id);
+  el.style.transition = 'transform .3s';
+  el.style.transform = 'translateX(100%)';
+  setTimeout(() => { sliding.delete(t.id); const x = byId(t.id); if (x && !x.done) doDone(x, src); }, SWIPE_HOLD);
+}
 let pressTimer = null, pressStart = null, swallowClick = false, swipe = null;
 const cancelPress = () => { clearTimeout(pressTimer); pressTimer = null; };
 // Remet la ligne balayée à sa place (glissement animé par la transition CSS).
@@ -675,11 +708,8 @@ document.addEventListener('pointerup', () => {
   swallowClick = true; // le relâchement d'un balayage n'ouvre pas la tâche
   const t = byId(swipe.id), done = MM.swipeDone(swipe.dx, swipe.li.offsetWidth);
   if (!done || !t || t.done) return dropSwipe();
-  // La ligne finit de glisser et « ✓ Fait » reste affiché un moment, puis la tâche quitte la liste.
   const el = swipe.el; swipe = null;
-  el.style.transition = 'transform .3s';
-  el.style.transform = 'translateX(100%)';
-  setTimeout(() => { const x = byId(t.id); if (x && !x.done) doDone(x, 'balayage'); }, SWIPE_HOLD);
+  slideDone(t, el, 'balayage');
 });
 document.addEventListener('pointercancel', () => { cancelPress(); dropSwipe(); swallowClick = false; });
 document.addEventListener('contextmenu', e => { if (e.target.closest('[data-lp]')) e.preventDefault(); });
@@ -692,6 +722,24 @@ function unexpected(e) {
   console.error('Erreur inattendue', e);
   toast('Erreur inattendue : ' + msg + '. Si elle revient, préviens Claude.');
 }
+// Clavier : en s'ouvrant, Android fait défiler la page pour centrer le champ où l'on écrit, sans tenir compte
+// de l'en-tête figé. Il arrive qu'il défile trop et cache le champ dessous : on le ramène alors sous l'en-tête.
+const KEYBOARD_SETTLE = 400; // ms : le temps que le clavier finisse de s'ouvrir
+const FIELD_GAP = 56; // pixels laissés entre l'en-tête et le champ, pour voir aussi son libellé
+let keyboardTimer = null, visibleHeight = window.visualViewport ? visualViewport.height : 0;
+function uncoverField() {
+  const f = document.activeElement, bar = document.querySelector('.bar');
+  if (st.view !== 'edit' || st.dlg || !bar || !f || !['fTitle', 'fNote'].includes(f.id)) return;
+  const barBottom = bar.getBoundingClientRect().bottom, top = f.getBoundingClientRect().top;
+  if (top < barBottom) scrollBy(0, top - barBottom - FIELD_GAP);
+}
+if (window.visualViewport) visualViewport.addEventListener('resize', () => {
+  const shrunk = visualViewport.height < visibleHeight;
+  visibleHeight = visualViewport.height;
+  if (!shrunk) return; // clavier qui se ferme : ne rien déplacer
+  clearTimeout(keyboardTimer);
+  keyboardTimer = setTimeout(uncoverField, KEYBOARD_SETTLE);
+});
 window.addEventListener('error', e => unexpected(e.error || e));
 window.addEventListener('unhandledrejection', e => unexpected(e.reason));
 

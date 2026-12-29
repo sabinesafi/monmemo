@@ -65,6 +65,13 @@ async function startApp({ stored = null, getFails = false, pending = [], deliver
     document: { getElementById: el, addEventListener(type, fn) { handlers[type] = fn; } },
   };
   ctx.addEventListener = (type, fn) => { winHandlers[type] = fn; };
+  // Clavier : hauteur visible de la page, champ actif et positions à l'écran (voir openKeyboard).
+  const rect = (top, bottom) => ({ getBoundingClientRect: () => ({ top, bottom }) });
+  ctx.visualViewport = { height: 800, addEventListener(type, fn) { winHandlers['viewport-' + type] = fn; } };
+  ctx.scrollBy = (x, dy) => { ctx.scrollY = Math.max(0, ctx.scrollY + dy); };
+  ctx.document.querySelector = sel => sel === '.bar' ? rect(35, 96) : null;
+  // Change la hauteur visible, le champ id étant actif et son bord haut à top pixels du haut de l'écran.
+  const resizeView = (height, id, top) => { ctx.document.activeElement = { id, ...rect(top, top + 46) }; ctx.visualViewport.height = height; winHandlers['viewport-resize'](); };
   ctx.window = ctx.globalThis = ctx;
   vm.createContext(ctx);
   let logic = src('logic.js');
@@ -84,9 +91,10 @@ async function startApp({ stored = null, getFails = false, pending = [], deliver
     handlers.click({ target: { closest: () => button } });
     for (let i = 0; i < 5; i++) await tick();
   }
-  // Simule un appui sur un bouton de l'appli (data-act).
+  // Simule un appui sur un bouton de l'appli (data-act), dans le menu ⋮ s'il y est affiché.
   async function press(act, v, id) {
-    const button = { dataset: { act, v, id }, closest: () => null };
+    const inMenu = String(el('menu').innerHTML).includes(`data-act="${act}"`);
+    const button = { dataset: { act, v, id }, closest: sel => sel === '.menu' && inMenu ? {} : null };
     handlers.click({ target: { closest: () => button } });
     for (let i = 0; i < 5; i++) await tick();
   }
@@ -96,6 +104,8 @@ async function startApp({ stored = null, getFails = false, pending = [], deliver
   const rows = {};
   const rowOf = id => rows[id] || (rows[id] = { dataset: { lp: id }, offsetWidth: 400, firstElementChild: { style: {} } });
   const pointer = (type, id, x = 0, y = 0) => handlers[type]({ clientX: x, clientY: y, target: { closest: sel => sel === '[data-lp]' ? rowOf(id) : null } });
+  // Simule un appui sur le rond de la tâche id, dans sa ligne.
+  const check = id => { const b = { dataset: { act: 'check', id }, closest: sel => sel === '.sw' ? rowOf(id) : null }; handlers.click({ target: { closest: () => b } }); };
   // Lance le dernier minuteur de cette durée (ms), comme si le temps avait passé.
   const waiting = ms => timers.filter(x => x.ms === ms && !x.cleared);
   const runTimer = ms => { const t = waiting(ms).pop(); assert.ok(t, 'minuteur de ' + ms + ' ms attendu'); t.cleared = true; t.fn(); };
@@ -107,7 +117,7 @@ async function startApp({ stored = null, getFails = false, pending = [], deliver
     for (let i = 0; i < 5; i++) await tick();
   }
   const journalEntries = () => JSON.parse(store.get('monmemo-journal')).entries;
-  return { log, store, notif, journalEntries, documents, importBackup, press, handlersChange, fail, winHandlers, el, pointer, rowOf, runTimer, waiting, change, html: () => el('view').innerHTML + el('toast').innerHTML, dlg: () => el('dlg').innerHTML, scrollY: () => ctx.scrollY, setScroll: y => { ctx.scrollY = y; } };
+  return { log, store, notif, journalEntries, documents, importBackup, press, check, resizeView, handlersChange, fail, winHandlers, el, pointer, rowOf, runTimer, waiting, change, html: () => el('view').innerHTML + el('toast').innerHTML, dlg: () => el('dlg').innerHTML, scrollY: () => ctx.scrollY, setScroll: y => { ctx.scrollY = y; } };
 }
 
 let n = 0;
@@ -335,7 +345,7 @@ await test('nouvelle tâche : demain 9h est déjà choisi, et le résumé dit le
   const app = await startApp();
   await newTask(app);
   const weekday = new Intl.DateTimeFormat('fr-FR', { weekday: 'long' }).format(dayAt(1, 12));
-  assert.ok(app.html().includes(`Rappel : <b>${weekday} `), 'résumé avec le jour de la semaine');
+  assert.ok(app.html().includes(`Tu recevras le rappel<b>${weekday} `), 'résumé avec le jour de la semaine');
   assert.ok(app.html().includes(`data-act="rem-day" data-id="${remIds(app.html())[0]}" data-v="${isoDay(1)}" aria-pressed="true"`), 'Demain choisi');
   await app.press('save');
   assert.deepEqual(savedTask(app).rem.map(r => r.at), [dayAt(1, 9)]);
@@ -473,10 +483,40 @@ await test('note : repliée à l’ouverture, un appui l’ouvre, et replier gar
   assert.ok(app.html().includes('id="fNote"'));
   app.el('fNote').value = 'Première ligne\nDeuxième';
   await app.press('note');
-  assert.ok(app.html().includes('<b>Note</b> : Première ligne …') && !app.html().includes('id="fNote"'));
+  assert.ok(app.html().includes('<span class="full">Première ligne\nDeuxième</span>') && !app.html().includes('id="fNote"'), 'toutes les lignes, sans champ');
   app.el('fNote').value = 'valeur périmée';
   await app.press('save');
   assert.equal(savedTask(app).note, 'Première ligne\nDeuxième', 'note repliée : enregistrée sans être relue');
+});
+
+await test('bulle du rappel : dit le résultat, s’éclaire seulement quand il change, et signale un rappel passé', async () => {
+  const app = await startApp();
+  await newTask(app);
+  assert.ok(app.html().includes('Tu recevras le rappel') && !app.html().includes('prev changed'), 'rien à l’ouverture');
+  await app.press('rem-time', '17:00', remIds(app.html())[0]);
+  assert.ok(app.html().includes('prev changed') && app.html().includes('à 17h00</b>'));
+  await app.press('note');
+  assert.ok(!app.html().includes('prev changed'), 'le résultat n’a pas changé');
+  await app.press('home');
+  const old = await startApp({ stored: JSON.stringify({ version: 1, tasks: [{ id: 'p', title: 'Passée', done: false, rem: [{ id: 'x', at: Date.now() - 864e5 }], rec: null, base: null, next: null }] }) });
+  await old.press('open', undefined, 'p');
+  assert.ok(old.html().includes('Rappel déjà passé') && !old.html().includes('Tu recevras'));
+});
+
+await test('clavier : un champ caché sous l’en-tête est ramené dessous, sinon la page ne bouge pas', async () => {
+  const app = await startApp();
+  await newTask(app);
+  app.setScroll(83); // Android a trop défilé : le titre (68) est sous le bas de l'en-tête (96)
+  app.resizeView(482, 'fTitle', 68);
+  app.runTimer(400);
+  assert.equal(app.scrollY(), 0);
+  app.setScroll(20);
+  app.resizeView(400, 'fTitle', 131); // visible : on ne touche à rien
+  app.runTimer(400);
+  assert.equal(app.scrollY(), 20);
+  const waiting = app.waiting(400).length;
+  app.resizeView(800, 'fTitle', 68); // le clavier se ferme
+  assert.equal(app.waiting(400).length, waiting);
 });
 
 // ---------- Appui long sur une tâche de la liste ----------
@@ -590,6 +630,19 @@ await test('balayage vers la droite au-delà de 40 % : la tâche est faite, « A
   await app.press('undo');
   assert.equal(stored(app).find(t => t.id === 'a').done, false);
 });
+await test('rond coché dans la liste : même animation que le balayage, et un double appui ne compte qu’une fois', async () => {
+  const app = await startApp({ stored: JSON.stringify({ version: 1, tasks: [{ id: 'r', title: 'Répétée', done: false, rem: [], rec: { type: 'daily', time: '23:59' }, base: null, next: null }] }) });
+  const next = () => JSON.parse(app.store.get('monmemo')).tasks[0].next;
+  const before = next();
+  app.check('r'); app.check('r');
+  assert.equal(app.rowOf('r').firstElementChild.style.transform, 'translateX(100%)');
+  assert.equal(next(), before, '« ✓ Fait » reste visible un moment avant que la tâche soit faite');
+  assert.equal(app.waiting(500).length, 1);
+  app.runTimer(500);
+  await tick();
+  assert.equal(new Date(next()).getDate(), new Date(before + 864e5).getDate(), 'une seule occurrence faite');
+  assert.deepEqual(app.journalEntries().map(e => e.a + '/' + e.src), ['fait/liste']);
+});
 await test('balayage trop court : la ligne revient à sa place, rien n’est fait', async () => {
   const app = await startApp({ stored: twoTasks() });
   app.pointer('pointerdown', 'a', 10, 100);
@@ -702,15 +755,25 @@ await test('répétée : l’écran dit que les réglages valent pour toute la s
   assert.ok(!app.html().includes('toute la série'));
   assert.ok(!app.html().includes('data-act="f-post"'), 'une tâche à une date se reporte avec « Jour » et « Heure »');
 });
-await test('écran d’une tâche existante : Supprimer et Fait dans la barre du bas, absente d’une nouvelle tâche', async () => {
+await test('écran d’une tâche existante : Marquer comme faite et Supprimer dans le menu ⋮, absent d’une nouvelle tâche', async () => {
   const app = await startApp({ stored: recTask() });
+  const menu = () => app.el('menu').innerHTML;
   await app.press('open', undefined, 'b');
-  const bar = app.html().split('class="abar"')[1];
-  assert.ok(bar.includes('data-act="f-del"') && bar.includes('data-act="f-done"'));
   assert.ok(remIds(app.html()).length === 1 && app.html().includes('data-act="rem-day"'), 'jour et heure visibles dès l’ouverture');
+  assert.ok(!app.html().includes('data-act="f-del"') && !app.html().includes('data-act="f-done"'));
+  await app.press('menu');
+  assert.ok(menu().includes('data-act="f-del"') && menu().includes('data-act="f-done"') && !menu().includes('export'));
+  await app.press('add-rem');
+  assert.ok(menu() === '' && remIds(app.html()).length === 1, 'un appui à côté ferme le menu sans actionner le bouton dessous');
+  await app.press('menu');
+  await app.press('f-del');
+  assert.ok(menu() === '' && app.dlg().includes('Supprimer cette tâche ?'), 'le menu se referme');
   await app.press('home');
   await app.press('new');
-  assert.ok(!app.html().includes('class="abar"'));
+  assert.ok(!app.html().includes('data-act="menu"'));
+  await app.press('home');
+  await app.press('menu');
+  assert.ok(menu().includes('export') && !menu().includes('f-del'), 'le menu de la liste ne change pas');
 });
 // ---------- Journal des actions ----------
 await test('journal : « Fait » dans la liste puis « Annuler » sont enregistrés, avec le titre', async () => {

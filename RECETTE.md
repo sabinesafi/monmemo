@@ -42,21 +42,22 @@ Les tâches de test commencent toutes par « Test » pour les reconnaître.
       Le message « Tâche créée » apparaît et la tâche est dans « En attente », en violet.
 - [ ] 3.3 Ouvrir « Test retard », changer le titre en « Test retard 2 », ajouter une note › Enregistrer.
       La liste montre le nouveau titre et, en petit dessous, la première ligne de la note.
-- [ ] 3.4 Cocher le rond à gauche de « Test retard 2 » : elle disparaît de la liste,
+- [ ] 3.4 Cocher le rond à gauche de « Test retard 2 » : la ligne glisse vers la droite et « ✓ Fait »
+      s'affiche environ une demi-seconde, comme pour un balayage (20.6). Puis elle disparaît de la liste,
       un message « Fait : … » s'affiche avec « Annuler ».
       Appuyer sur « Annuler » (dans les 5 secondes) : la tâche revient.
 - [ ] 3.5 La cocher à nouveau. Menu ⋮ › « Tâches faites » : elle y est.
       Appuyer sur « Rouvrir » : elle revient dans la liste principale.
 - [ ] 3.6 Dans la liste, sous « Test retard 2 » : « Autre… » › « Dans 1 heure » :
       elle passe dans « À venir », à l'heure prévue.
-- [ ] 3.7 Ouvrir « Test retard 2 » › « Supprimer » › confirmer :
+- [ ] 3.7 Ouvrir « Test retard 2 » › ⋮ › « Supprimer la tâche » › confirmer :
       elle disparaît, avec « Annuler » proposé. Ne pas annuler.
 - [ ] 3.8 Bouton + : seulement deux choix, « À une date » et « Répéter » (plus de « Aucun »).
       Revenir à la liste : plus de section « Sans rappel ».
 - [ ] 3.9 Bouton + › « Test répété », choisir « Répéter » › « Tous les jours »,
       heure : **dans 5 minutes** (retenir cette heure, elle resservira au point 4).
-      Avant d'enregistrer, le résumé « Tous les jours à …h… » et
-      « Prochain rappel : Aujourd'hui … » s'affichent.
+      Avant d'enregistrer, la bulle violette dit « Tous les jours à …h… », « Prochain rappel »
+      et « Aujourd'hui … » en grand.
       Enregistrer : la tâche est dans « À venir » avec ↻.
 
 ### 4. Notifications
@@ -203,12 +204,13 @@ automatiquement quand l'appli est réinstallée, ou sur un nouveau téléphone.
 ### 16. Création d'un rappel
 
 - [ ] 16.1 Bouton + : « À une date » est choisi, avec « Demain » et « 9h » en bleu-violet.
-      En dessous, le résumé dit le jour en toutes lettres : « Rappel : jeudi 17 décembre à 9h00 »
-      (avec la date de demain).
+      En dessous, une bulle violette, avec une cloche et une pointe vers les boutons, dit
+      « Tu recevras le rappel » et « jeudi 17 décembre à 9h00 » en grand (avec la date de demain).
 - [ ] 16.2 Les jours proposés vont d'aujourd'hui à dans 5 jours, chacun avec son jour de la
       semaine (« Vendredi · ven. 18 »…). En faisant défiler la ligne vers la gauche,
       « Autre jour… » apparaît au bout.
-- [ ] 16.3 Appuyer sur « 17h » puis sur un autre jour : le résumé change à chaque appui.
+- [ ] 16.3 Appuyer sur « 17h » puis sur un autre jour : la bulle change et s'éclaire brièvement à chaque appui.
+      Choisir aujourd'hui et une heure déjà passée : elle dit « Rappel déjà passé ».
 - [ ] 16.4 « Autre heure… » ouvre l'horloge du téléphone ; choisir 10:30 :
       le bouton affiche « 10h30 » et le résumé « à 10h30 ».
 - [ ] 16.5 « Autre jour… » ouvre un calendrier **au milieu de l'écran**. Passer au mois suivant avec la flèche,
@@ -223,13 +225,15 @@ automatiquement quand l'appli est réinstallée, ou sur un nouveau téléphone.
 - [ ] 16.8 La croix ✕ (en haut à gauche) revient à la liste sans rien enregistrer. « Enregistrer » est en haut
       à droite et reste visible quand on fait défiler l'écran ou que le clavier est ouvert.
 - [ ] 16.9 « Ajouter une note » (sous le titre) : un appui ouvre le champ et le clavier. Écrire deux lignes,
-      appuyer sur « Note » : elle se replie et montre la première ligne avec « … ». Enregistrer, rouvrir
-      la tâche : la note est repliée, et complète quand on l'ouvre.
-- [ ] 16.10 Ouvrir une tâche à une date : « Jour » et « Heure » sont visibles tout de suite, et une barre fixe
-      en bas propose « Supprimer » et « ✓ Fait », au-dessus des boutons du téléphone. Changer le jour ›
-      « Enregistrer » : la tâche est reportée. Pour une tâche répétée, la barre a aussi « Reporter ».
+      appuyer sur « Note » : le champ se referme et la note s'affiche **en entier** (toutes les lignes). Enregistrer,
+      rouvrir la tâche : la note est affichée en entier, et « Modifier » ouvre le champ.
+- [ ] 16.10 Ouvrir une tâche à une date : « Jour » et « Heure » sont visibles tout de suite. Le menu ⋮ (en haut à droite)
+      propose « Marquer comme faite » et « Supprimer la tâche » ; un appui à côté le referme sans rien faire d'autre,
+      et sans perdre ce qui a été saisi. Une nouvelle tâche n'a pas de menu ⋮. Changer le jour › « Enregistrer » : la tâche est reportée.
 - [ ] 16.11 Sur une tâche existante, toucher le titre puis la note : avec le clavier ouvert, le champ
-      où l'on écrit reste visible (la barre du bas ne le cache pas).
+      où l'on écrit reste visible, et rien ne s'affiche juste au-dessus du clavier.
+- [ ] 16.12 Depuis la liste, ouvrir une nouvelle tâche avec +, attendre le clavier, puis ✕. Recommencer une dizaine
+      de fois : le champ du titre est toujours entier sous l'en-tête (au pire, il se replace aussitôt).
 
 ### 17. Appui long sur une tâche
 
@@ -277,9 +281,9 @@ Créer une tâche « Test série » répétée tous les jours, à une heure qui 
       « Occurrence supprimée. Prochain rappel : demain … ». Elle n'apparaît pas dans « Tâches faites ».
       « Annuler » remet le rappel d'aujourd'hui.
 - [ ] 19.3 Ouvrir « Test série » : sous la fréquence, une phrase dit que les réglages valent pour toute la série.
-      Toucher « Reporter » : en haut de la fenêtre qui s'ouvre, le titre est « Reporter cette fois », avec une phrase
+      Toucher « Reporter seulement cette fois » : en haut de la fenêtre qui s'ouvre, le titre est « Reporter cette fois », avec une phrase
       qui dit que seul ce rappel bouge et que les suivants ne changent pas.
-- [ ] 19.4 Ouvrir « Test série » › « Supprimer » : la même fenêtre qu'en 19.1. « Toute la série » supprime la tâche,
+- [ ] 19.4 Ouvrir « Test série » › ⋮ › « Supprimer la tâche » : la même fenêtre qu'en 19.1. « Toute la série » supprime la tâche,
       avec « Supprimée : (titre de la tâche) Annuler ».
 - [ ] 19.5 Pour une tâche non répétée, « Supprimer » fonctionne comme avant (17.4, et la fenêtre
       « Supprimer cette tâche ? » depuis l'écran de la tâche).
