@@ -391,10 +391,10 @@ function otherTimeHtml(id, time) {
 }
 // Résultat des choix faits au-dessus (choix de Sabine) : une bulle dont la pointe part des boutons, et qui
 // s'éclaire quand le résultat change. key : le rappel concerné ; draft.shown garde le dernier résultat affiché.
-function resultHtml(key, label, result, extra = '') {
+function resultHtml(key, label, result, extra = '', below = '') {
   const changed = key in draft.shown && draft.shown[key] !== label + result;
   draft.shown[key] = label + result;
-  return `<div class="prev${changed ? ' changed' : ''}">${icon('<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 21h4"/>')}<p>${label}<b>${result}</b></p>${extra}</div>`;
+  return `<div class="prev${changed ? ' changed' : ''}">${icon('<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 21h4"/>')}<div class="pt"><p>${label}<b>${result}</b></p>${below}</div>${extra}</div>`;
 }
 // Un rappel « À une date » : déplié (boutons des jours et des heures), ou résumé en une ligne.
 function remHtml(x, i, count) {
@@ -406,11 +406,11 @@ function remHtml(x, i, count) {
   const label = past ? `${name} déjà passé` : count > 1 ? `Tu recevras le rappel ${i + 1}` : 'Tu recevras le rappel';
   return daysHtml(x, count > 1 ? name + ' · Jour' : 'Jour') + hoursHtml(x) + resultHtml(x.id, label, sum, del);
 }
-// Boutons « Jour » et « Heure » d'un rappel x ({ id, date, time }). until : dernier jour possible (facultatif).
-const pillHtml = (x, on, act, v, label, sub, off) => `<button class="pill${on ? ' on' : ''}" data-act="${act}" data-id="${x.id}" data-v="${v}" aria-pressed="${on}"${off ? ' disabled' : ''}>${label}${sub ? `<small>${sub}</small>` : ''}</button>`;
-function daysHtml(x, label, until) {
+// Boutons « Jour » et « Heure » d'un rappel x ({ id, date, time }).
+const pillHtml = (x, on, act, v, label, sub) => `<button class="pill${on ? ' on' : ''}" data-act="${act}" data-id="${x.id}" data-v="${v}" aria-pressed="${on}">${label}${sub ? `<small>${sub}</small>` : ''}</button>`;
+function daysHtml(x, label) {
   const days = MM.dayChoices(now()), otherDay = !days.some(c => c.date === x.date);
-  return `<p class="fl">${label}</p><div class="days">${days.map(c => pillHtml(x, c.date === x.date, 'rem-day', c.date, c.label, c.sub, until && c.date > until)).join('')}${pillHtml(x, otherDay, 'cal', '', 'Autre jour…', otherDay ? fdate(new Date(x.date + 'T12:00').getTime()) : 'calendrier')}</div>`;
+  return `<p class="fl">${label}</p><div class="days">${days.map(c => pillHtml(x, c.date === x.date, 'rem-day', c.date, c.label, c.sub)).join('')}${pillHtml(x, otherDay, 'cal', '', 'Autre jour…', otherDay ? fdate(new Date(x.date + 'T12:00').getTime()) : 'calendrier')}</div>`;
 }
 const hoursHtml = x => `<p class="fl">Heure</p><div class="hours">${MM.QUICK_TIMES.map(h => pillHtml(x, h === x.time, 'rem-time', h, MM.timeLabel(h, true))).join('')}${otherTimeHtml('rt-' + x.id, x.time)}</div>`;
 const STILL_PENDING = 'Le rappel en attente reste à cocher.';
@@ -424,9 +424,9 @@ function occHtml(t) {
       + `<p class="hint">Une nouvelle fréquence vaut pour toute la série.${pending ? ' ' + STILL_PENDING : ''}</p>`;
   }
   const past = MM.timeOn(o.date, o.time) <= now();
-  // Tous les jours : seule l'heure se change (choix de Sabine).
-  return (t.rec.type === 'daily' ? '' : daysHtml(o, 'Jour du prochain rappel', MM.lastDayFor(t, now()))) + hoursHtml(o)
-    + resultHtml('occ', past ? 'Rappel déjà passé' : 'Prochain rappel', esc(MM.remSummary(o.date, o.time)))
+  // Le jour se change dans la bulle, pour ne pas répéter celui de la fréquence ; tous les jours : seulement l'heure (choix de Sabine).
+  const day = t.rec.type === 'daily' ? '' : `<button class="cday" data-act="cal" data-id="${o.id}">Changer le jour</button>`;
+  return hoursHtml(o) + resultHtml('occ', past ? 'Rappel déjà passé' : 'Prochain rappel', esc(MM.remSummary(o.date, o.time)), '', day)
     + (t.next !== t.base ? `<p class="hint">Reporté cette fois. D'habitude : ${esc(lowerFirst(MM.recLabel(t.rec)))}.</p>` : '');
 }
 const lowerFirst = s => s[0].toLowerCase() + s.slice(1);
