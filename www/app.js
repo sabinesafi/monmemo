@@ -261,10 +261,11 @@ function doSkip(t, src) {
   commit();
 }
 // « Supprimer » : une tâche répétée demande s'il s'agit de cette occurrence ou de toute la série.
+// Sinon, pas de confirmation (choix de Sabine) : retour à la liste, avec « Annuler ».
 function askDelete(t, src) {
   if (t.rec) { st.armed = null; st.dlg = { k: 'del-rec', id: t.id, src }; return render(); }
-  if (src === 'appui-long') return doDelete(t.id, src);
-  st.dlg = { k: 'del', id: t.id }; return paint();
+  st.view = 'home';
+  return doDelete(t.id, src);
 }
 function openTask(t) { draft = toDraft(t); st.view = 'edit'; st.dlg = null; st.menu = false; render(); }
 
@@ -516,7 +517,6 @@ function dlgHtml() {
       <p>Tâche répétée : ${esc(MM.recLabel(t.rec).toLowerCase())}.<br>Prochain rappel : ${esc(when(t.next).toLowerCase())}.</p>
       <div class="col"><button class="btn pri" data-act="del-occ">Seulement cette fois</button><button class="btn out" data-act="del-all">Toute la série</button><button class="btn" data-act="close">Annuler</button></div></div></div>`;
   }
-  if (g.k === 'del') c = `<h3>Supprimer cette tâche ?</h3><p>Ses rappels seront annulés.</p><button class="btn pri" data-act="del-ok">Supprimer</button><button class="btn" data-act="close">Annuler</button>`;
   if (g.k === 'cal') return calHtml(g);
   if (g.k === 'scope') return scopeHtml();
   if (g.k === 'import') c = `<h3>Importer cette sauvegarde ?</h3><p>${g.count} tâche${g.count > 1 ? 's' : ''}, exportée${g.count > 1 ? 's' : ''} ${esc(g.when)}. Elle remplacera toutes tes données actuelles.</p><button class="btn pri" data-act="import-ok">Remplacer mes données</button><button class="btn" data-act="close">Annuler</button>`;
@@ -676,7 +676,6 @@ document.addEventListener('click', e => {
       const g = st.dlg, x = byId(g.id); st.dlg = null; st.view = 'home';
       return x && doPostpone(x, 'c', new Date(dd + 'T' + hh).getTime(), null, g.src);
     }
-    case 'del-ok': { const x = st.dlg.id; st.dlg = null; st.view = 'home'; return doDelete(x, 'ecran-tache'); }
     case 'row-del': return t && askDelete(t, 'appui-long');
     case 'del-occ': case 'del-all': {
       const g = st.dlg, x = byId(g.id); st.dlg = null; st.view = 'home';

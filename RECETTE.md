@@ -50,8 +50,8 @@ Les tâches de test commencent toutes par « Test » pour les reconnaître.
       Appuyer sur « Rouvrir » : elle revient dans la liste principale.
 - [ ] 3.6 Dans la liste, sous « Test retard 2 » : « Autre… » › « Dans 1 heure » :
       elle passe dans « À venir », à l'heure prévue.
-- [ ] 3.7 Ouvrir « Test retard 2 » › ⋮ › « Supprimer la tâche » › confirmer :
-      elle disparaît, avec « Annuler » proposé. Ne pas annuler.
+- [ ] 3.7 Ouvrir « Test retard 2 » › ⋮ › « Supprimer la tâche » :
+      retour à la liste, sans fenêtre de confirmation. Elle a disparu, avec « Annuler » proposé. Ne pas annuler.
 - [ ] 3.8 Bouton + : seulement deux choix, « À une date » et « Répéter » (plus de « Aucun »).
       Revenir à la liste : plus de section « Sans rappel ».
 - [ ] 3.9 Bouton + › « Test répété », choisir « Répéter » › « Tous les jours »,
@@ -286,8 +286,8 @@ Créer une tâche « Test série » répétée tous les jours, à une heure qui 
       « Annuler » revient à l'écran sans rien enregistrer ni perdre le choix.
 - [ ] 19.4 Ouvrir « Test série » › ⋮ › « Supprimer la tâche » : la même fenêtre qu'en 19.1. « Toute la série » supprime la tâche,
       avec « Supprimée : (titre de la tâche) Annuler ».
-- [ ] 19.5 Pour une tâche non répétée, « Supprimer » fonctionne comme avant (17.4, et la fenêtre
-      « Supprimer cette tâche ? » depuis l'écran de la tâche).
+- [ ] 19.5 Pour une tâche non répétée, « Supprimer » agit tout de suite, sans fenêtre, avec « Annuler » dans la liste
+      (17.4 pour l'appui long, 3.7 depuis l'écran de la tâche).
 - [ ] 19.6 Menu ⋮ › « Exporter le journal » : une ligne « sauter » donne l'occurrence supprimée
       (« occurrence ») et le rappel suivant (« vers »).
 - [ ] 19.7 Dans une liste assez longue pour défiler, descendre tout en bas et ouvrir la dernière tâche :

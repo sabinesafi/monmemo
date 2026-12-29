@@ -738,11 +738,16 @@ await test('défilement : l’écran d’une tâche s’ouvre en haut, et la lis
   await app.press('check', undefined, 'b'); // une action dans la liste ne fait pas défiler
   assert.equal(app.scrollY(), 400);
 });
-await test('non répétée : « Supprimer » ne propose pas de choix d’occurrence', async () => {
+await test('non répétée : « Supprimer la tâche » supprime sans confirmation et revient à la liste, « Annuler » la remet', async () => {
   const app = await startApp({ stored: recTask() });
   await app.press('open', undefined, 'b');
   await app.press('f-del');
-  assert.ok(app.dlg().includes('Supprimer cette tâche ?') && !app.dlg().includes('del-occ'));
+  assert.equal(app.dlg(), '');
+  assert.deepEqual(stored(app).map(t => t.id), ['r']);
+  assert.ok(app.html().includes('Supprimée : Tâche b') && app.html().includes('data-act="undo"') && !app.html().includes('id="fTitle"'));
+  assert.deepEqual(app.journalEntries().map(e => e.a + '/' + e.src), ['supprimer/ecran-tache']);
+  await app.press('undo');
+  assert.deepEqual(stored(app).map(t => t.id), ['r', 'b']);
 });
 // Tâche répétée chaque semaine, le jour de demain, à 9h : l'occurrence en cours est donc demain à 9h.
 const inDays = (n, h = 9) => { const d = new Date(); d.setDate(d.getDate() + n); d.setHours(h, 0, 0, 0); return d.getTime(); };
@@ -835,8 +840,7 @@ await test('écran d’une tâche existante : Marquer comme faite et Supprimer d
   assert.ok(menu() === '' && remIds(app.html()).length === 1, 'un appui à côté ferme le menu sans actionner le bouton dessous');
   await app.press('menu');
   await app.press('f-del');
-  assert.ok(menu() === '' && app.dlg().includes('Supprimer cette tâche ?'), 'le menu se referme');
-  await app.press('home');
+  assert.equal(menu(), '', 'le menu se referme');
   await app.press('new');
   assert.ok(!app.html().includes('data-act="menu"'));
   await app.press('home');
