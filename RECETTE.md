@@ -232,6 +232,8 @@ automatiquement quand l'appli est réinstallée, ou sur un nouveau téléphone.
       et sans perdre ce qui a été saisi. Une nouvelle tâche n'a pas de menu ⋮. Changer le jour › « Enregistrer » : la tâche est reportée.
 - [ ] 16.11 Sur une tâche existante, toucher le titre puis la note : avec le clavier ouvert, le champ
       où l'on écrit reste visible, et rien ne s'affiche juste au-dessus du clavier.
+- [ ] 16.12 Depuis la liste, ouvrir une nouvelle tâche avec +, attendre le clavier, puis ✕. Recommencer une dizaine
+      de fois : le champ du titre est toujours entier sous l'en-tête (au pire, il se replace aussitôt).
 
 ### 17. Appui long sur une tâche
 

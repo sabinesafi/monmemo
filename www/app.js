@@ -574,7 +574,7 @@ document.addEventListener('click', e => {
   if (a === 'veil' && e.target !== b) return;
   switch (a) {
     case 'menu': st.menu = !st.menu; return paint();
-    case 'new': draft = toDraft(null); st.view = 'edit'; render(); document.getElementById('fTitle').focus(); return;
+    case 'new': draft = toDraft(null); st.view = 'edit'; render(); document.getElementById('fTitle').focus({ preventScroll: true }); return; // le titre est déjà en haut : ne pas défiler
     case 'open': return t && openTask(t);
     case 'check': {
       const li = b.closest('.sw');
@@ -722,6 +722,24 @@ function unexpected(e) {
   console.error('Erreur inattendue', e);
   toast('Erreur inattendue : ' + msg + '. Si elle revient, préviens Claude.');
 }
+// Clavier : en s'ouvrant, Android fait défiler la page pour centrer le champ où l'on écrit, sans tenir compte
+// de l'en-tête figé. Il arrive qu'il défile trop et cache le champ dessous : on le ramène alors sous l'en-tête.
+const KEYBOARD_SETTLE = 400; // ms : le temps que le clavier finisse de s'ouvrir
+const FIELD_GAP = 56; // pixels laissés entre l'en-tête et le champ, pour voir aussi son libellé
+let keyboardTimer = null, visibleHeight = window.visualViewport ? visualViewport.height : 0;
+function uncoverField() {
+  const f = document.activeElement, bar = document.querySelector('.bar');
+  if (st.view !== 'edit' || st.dlg || !bar || !f || !['fTitle', 'fNote'].includes(f.id)) return;
+  const barBottom = bar.getBoundingClientRect().bottom, top = f.getBoundingClientRect().top;
+  if (top < barBottom) scrollBy(0, top - barBottom - FIELD_GAP);
+}
+if (window.visualViewport) visualViewport.addEventListener('resize', () => {
+  const shrunk = visualViewport.height < visibleHeight;
+  visibleHeight = visualViewport.height;
+  if (!shrunk) return; // clavier qui se ferme : ne rien déplacer
+  clearTimeout(keyboardTimer);
+  keyboardTimer = setTimeout(uncoverField, KEYBOARD_SETTLE);
+});
 window.addEventListener('error', e => unexpected(e.error || e));
 window.addEventListener('unhandledrejection', e => unexpected(e.reason));
 

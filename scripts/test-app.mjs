@@ -65,6 +65,13 @@ async function startApp({ stored = null, getFails = false, pending = [], deliver
     document: { getElementById: el, addEventListener(type, fn) { handlers[type] = fn; } },
   };
   ctx.addEventListener = (type, fn) => { winHandlers[type] = fn; };
+  // Clavier : hauteur visible de la page, champ actif et positions à l'écran (voir openKeyboard).
+  const rect = (top, bottom) => ({ getBoundingClientRect: () => ({ top, bottom }) });
+  ctx.visualViewport = { height: 800, addEventListener(type, fn) { winHandlers['viewport-' + type] = fn; } };
+  ctx.scrollBy = (x, dy) => { ctx.scrollY = Math.max(0, ctx.scrollY + dy); };
+  ctx.document.querySelector = sel => sel === '.bar' ? rect(35, 96) : null;
+  // Change la hauteur visible, le champ id étant actif et son bord haut à top pixels du haut de l'écran.
+  const resizeView = (height, id, top) => { ctx.document.activeElement = { id, ...rect(top, top + 46) }; ctx.visualViewport.height = height; winHandlers['viewport-resize'](); };
   ctx.window = ctx.globalThis = ctx;
   vm.createContext(ctx);
   let logic = src('logic.js');
@@ -110,7 +117,7 @@ async function startApp({ stored = null, getFails = false, pending = [], deliver
     for (let i = 0; i < 5; i++) await tick();
   }
   const journalEntries = () => JSON.parse(store.get('monmemo-journal')).entries;
-  return { log, store, notif, journalEntries, documents, importBackup, press, check, handlersChange, fail, winHandlers, el, pointer, rowOf, runTimer, waiting, change, html: () => el('view').innerHTML + el('toast').innerHTML, dlg: () => el('dlg').innerHTML, scrollY: () => ctx.scrollY, setScroll: y => { ctx.scrollY = y; } };
+  return { log, store, notif, journalEntries, documents, importBackup, press, check, resizeView, handlersChange, fail, winHandlers, el, pointer, rowOf, runTimer, waiting, change, html: () => el('view').innerHTML + el('toast').innerHTML, dlg: () => el('dlg').innerHTML, scrollY: () => ctx.scrollY, setScroll: y => { ctx.scrollY = y; } };
 }
 
 let n = 0;
@@ -494,6 +501,22 @@ await test('bulle du rappel : dit le résultat, s’éclaire seulement quand il 
   const old = await startApp({ stored: JSON.stringify({ version: 1, tasks: [{ id: 'p', title: 'Passée', done: false, rem: [{ id: 'x', at: Date.now() - 864e5 }], rec: null, base: null, next: null }] }) });
   await old.press('open', undefined, 'p');
   assert.ok(old.html().includes('Rappel déjà passé') && !old.html().includes('Tu recevras'));
+});
+
+await test('clavier : un champ caché sous l’en-tête est ramené dessous, sinon la page ne bouge pas', async () => {
+  const app = await startApp();
+  await newTask(app);
+  app.setScroll(83); // Android a trop défilé : le titre (68) est sous le bas de l'en-tête (96)
+  app.resizeView(482, 'fTitle', 68);
+  app.runTimer(400);
+  assert.equal(app.scrollY(), 0);
+  app.setScroll(20);
+  app.resizeView(400, 'fTitle', 131); // visible : on ne touche à rien
+  app.runTimer(400);
+  assert.equal(app.scrollY(), 20);
+  const waiting = app.waiting(400).length;
+  app.resizeView(800, 'fTitle', 68); // le clavier se ferme
+  assert.equal(app.waiting(400).length, waiting);
 });
 
 // ---------- Appui long sur une tâche de la liste ----------
