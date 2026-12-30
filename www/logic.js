@@ -531,11 +531,20 @@
     const u = String(text || '').trim().replace(/^webcals?:\/\//i, 'https://');
     return /^https:\/\/[^\s/]+\/\S+$/i.test(u) ? u : null;
   }
+  const zoneFormats = new Map(); // un seul par fuseau : les créer est lent, et un agenda a des milliers de dates
+  function zoneFormat(zone) {
+    if (!zoneFormats.has(zone)) {
+      let f = null;
+      try { f = new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' }); }
+      catch (e) { /* fuseau inconnu */ }
+      zoneFormats.set(zone, f);
+    }
+    return zoneFormats.get(zone);
+  }
   // Heure locale d'un fuseau (« Europe/Paris ») → instant. Fuseau inconnu : celui du téléphone.
   function zonedTime([y, mo, d, h, mi, s], zone) {
-    let f;
-    try { f = new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' }); }
-    catch (e) { return new Date(y, mo - 1, d, h, mi, s).getTime(); }
+    const f = zoneFormat(zone);
+    if (!f) return new Date(y, mo - 1, d, h, mi, s).getTime();
     const want = Date.UTC(y, mo - 1, d, h, mi, s);
     let t = want;
     for (let i = 0; i < 2; i++) { // la 2e fois corrige le décalage autour d'un changement d'heure
@@ -595,10 +604,12 @@
     }).filter(Boolean).sort((a, b) => a.start - b.start);
   }
   // L'agenda gardé dans le téléphone : { version, url, readAt, events }. null s'il n'y en a pas ou s'il est illisible.
+  // Un événement abîmé est ignoré : il ne doit pas empêcher l'affichage des tâches ni leurs rappels.
   function agendaRead(raw) {
     let o;
     try { o = JSON.parse(raw); } catch (e) { return null; }
-    return o && o.version === AGENDA_VERSION && typeof o.url === 'string' && Number.isFinite(o.readAt) && Array.isArray(o.events) ? o : null;
+    return o && o.version === AGENDA_VERSION && typeof o.url === 'string' && Number.isFinite(o.readAt) && Array.isArray(o.events)
+      ? { ...o, events: o.events.filter(e => e && Number.isFinite(e.start) && Number.isFinite(e.end) && typeof e.title === 'string') } : null;
   }
   // Ce qui est gardé après une lecture : les événements terminés sont oubliés.
   const agendaKeep = (url, events, now) => ({ version: AGENDA_VERSION, url, readAt: now, events: events.filter(e => Math.max(e.end, e.start + 1) > now) });

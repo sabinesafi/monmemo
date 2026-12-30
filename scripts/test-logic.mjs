@@ -673,4 +673,27 @@ test('agenda : données du téléphone illisibles ou d’une autre version ignor
   assert.equal(MM.agendaRead(JSON.stringify(MM.agendaKeep('u', [], 5))).readAt, 5);
 });
 
+test('agenda : un événement abîmé dans le téléphone est ignoré, les autres restent', () => {
+  const good = { id: 'a', title: 'Dentiste', place: '', start: 10, end: 20, allDay: false };
+  const o = MM.agendaRead(JSON.stringify({ version: 1, url: 'u', readAt: 5, events: [null, 3, {}, { ...good, start: null }, { ...good, title: 7 }, good] }));
+  assert.deepEqual(plain(o.events), [good]);
+});
+test('agenda : un gros agenda ne recrée pas l’outil de calcul du fuseau à chaque date', () => {
+  const real = ctx.Intl;
+  let made = 0;
+  ctx.Intl = { DateTimeFormat: function (...a) { made++; return new real.DateTimeFormat(...a); } };
+  try { MM.parseIcs(ics(...Array.from({ length: 50 }, (_, i) => ['UID:' + i, 'DTSTART;TZID=Asia/Tokyo:20270105T100000']))); }
+  finally { ctx.Intl = real; }
+  assert.equal(made, 1);
+});
+test('agenda : réveillon et changement d’année', () => {
+  const [e] = MM.parseIcs(ics(['UID:a', PARIS + '20261231T200000', 'DTEND;TZID=Europe/Paris:20270101T020000', 'SUMMARY:Réveillon']));
+  assert.equal(MM.eventWhen(e, T('2026-12-30T10:00')), "20:00 jusqu'au ven. 1 janv. 02:00");
+});
+test('Capacitor n’écrit rien dans le journal d’Android (le lien de l’agenda y serait en clair)', () => {
+  const config = JSON.parse(readFileSync(new URL('../capacitor.config.json', import.meta.url), 'utf8'));
+  assert.equal(config.loggingBehavior, 'none');
+  assert.ok(!(config.android && config.android.loggingBehavior), 'ce réglage passerait avant');
+});
+
 console.log(`\n${n} tests réussis`);

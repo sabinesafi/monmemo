@@ -151,7 +151,8 @@ async function saveAgenda() {
   if (Pref) await Pref.set({ key: KEY_AGENDA, value: raw }); else localStorage.setItem(KEY_AGENDA, raw);
 }
 // Lit l'agenda à cette adresse et le garde. Renvoie null si tout va bien, sinon la raison de l'échec.
-async function readAgenda(url) {
+// wanted : redemandé après la lecture ; s'il répond non (fenêtre fermée), le résultat est abandonné.
+async function readAgenda(url, wanted = () => true) {
   if (agendaReading) return 'Une lecture est déjà en cours.';
   agendaReading = url;
   const before = agenda;
@@ -165,6 +166,7 @@ async function readAgenda(url) {
   } catch (e) { console.error('Agenda non lu', e && e.code); } // sans le message, qui peut contenir le lien
   agendaReading = null;
   if (agenda !== before) return "L'agenda a été retiré."; // pendant la lecture
+  if (!wanted()) return null;
   agendaFailed = !events;
   if (!events) return why;
   agenda = MM.agendaKeep(url, events, now());
@@ -181,7 +183,10 @@ async function refreshAgenda() {
 // Demandée depuis la fenêtre « Agenda Proton » (dlg) ou le bandeau : le résultat est toujours dit.
 async function askAgenda(url, dlg) {
   if (dlg) { dlg.err = ''; dlg.busy = true; paint(); }
-  const err = await readAgenda(url);
+  // Fermer la fenêtre pendant la lecture d'un nouveau lien y renonce ; une simple relecture, elle, continue.
+  const linking = dlg && dlg.mode === 'link', wanted = () => !linking || st.dlg === dlg;
+  const err = await readAgenda(url, wanted);
+  if (!wanted()) return;
   if (dlg) { dlg.busy = false; dlg.err = err || ''; if (!err) dlg.mode = 'view'; }
   if (!err) toast('Agenda lu.'); else if (!dlg || st.dlg !== dlg) toast(err);
   if (st.view === 'home') render(); else paint();

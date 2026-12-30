@@ -377,3 +377,6 @@ Créer « Test attente » avec un rappel **déjà passé** aujourd'hui, et une n
 - [ ] 21.4 En mode avion, menu ⋮ › « Agenda Proton » › « Relire maintenant » : un message dit que l'agenda n'a pas
       pu être joint, et les événements restent dans la liste.
 - [ ] 21.5 « Retirer l'agenda » demande une confirmation, puis les événements quittent la liste. Les tâches restent.
+- [ ] 21.6 Un événement au titre long (plus de 80 lettres) et plein d'accents s'affiche en entier, sans « � ».
+- [ ] 21.7 Menu ⋮ › « Agenda Proton » › « Changer le lien » : coller un lien puis « Annuler » pendant « Lecture… » :
+      rien ne change, l'agenda précédent reste.

@@ -1218,4 +1218,34 @@ await test('agenda : retiré pendant une lecture, il ne revient pas', async () =
   assert.ok(!app.html().includes('Dentiste') && app.store.get('monmemo-agenda') === 'null');
 });
 
+await test('agenda abîmé dans le téléphone : les tâches s’affichent et leurs rappels sont programmés', async () => {
+  const app = await startApp({ stored: plantsAndBooks, at: N10, before: { 'monmemo-agenda': JSON.stringify({ version: 1, url: LINK, readAt: N10, events: [null] }) } });
+  assert.ok(app.html().includes('Plantes'));
+  assert.equal(app.reminders().length, 2);
+});
+await test('agenda : « Annuler » pendant la lecture d’un nouveau lien y renonce', async () => {
+  const app = await startApp({ stored: plantsAndBooks, at: N10, web: { [LINK]: cal1() } });
+  await app.press('agenda'); app.type('aUrl', LINK);
+  app.press('agenda-save'); await app.press('close');
+  assert.ok(!app.html().includes('Dentiste') && !app.html().includes('Agenda lu'));
+  assert.ok(!app.store.has('monmemo-agenda'));
+  await app.press('agenda'); app.type('aUrl', LINK); await app.press('agenda-save');
+  assert.ok(app.html().includes('Dentiste'), 'un nouvel essai fonctionne');
+});
+await test('agenda : fermer la fenêtre pendant une relecture ne la perd pas', async () => {
+  const { app, web } = await withAgenda();
+  web[LINK] = calendar(vevent('Garage', '20270107'));
+  await app.press('agenda'); app.press('agenda-read'); await app.press('close');
+  assert.ok(app.html().includes('Garage'));
+});
+await test('agenda : un titre ou un lieu contenant du HTML s’affiche comme du texte', async () => {
+  const { app } = await withAgenda({ web: { [LINK]: calendar(vevent('<img src=x onerror=1>', '20270105', ['LOCATION:<script>1</script>'])) } });
+  assert.ok(app.html().includes('&lt;img') && !/<img|<script/.test(app.html()));
+});
+await test('sans agenda : aucun accès à Internet', async () => {
+  const app = await startApp({ stored: plantsAndBooks, at: N10 });
+  app.setClock(N10 + 5 * 36e5); await app.resume();
+  assert.equal(app.log.http, undefined);
+});
+
 console.log(`\n${n} tests réussis`);
