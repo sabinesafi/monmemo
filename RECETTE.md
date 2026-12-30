@@ -116,6 +116,14 @@ Ceci vérifie l'import **et** efface toutes les tâches de test d'un coup.
       « Chaque semaine », « Toutes les X semaines », « Chaque mois, même date »,
       « Chaque mois, le N-ième jour ».
 - [ ] 7.5 Après un redémarrage du téléphone, un rappel programmé arrive quand même.
+- [ ] 7.6 Avant d'installer une mise à jour, laisser deux tâches « Test » en attente, balayer la notification de l'une
+      et garder l'autre. Après l'installation et l'ouverture de l'appli, attendre 10 secondes : les **deux** notifications
+      sont dans le volet, une par tâche, sans son ni bandeau, avec « Fait », « +1h » et « Demain ».
+- [ ] 7.7 Ensuite, balayer une de ces notifications, fermer l'appli et la rouvrir : elle ne revient pas
+      (elle reviendra à la prochaine mise à jour si la tâche est toujours en attente).
+- [ ] 7.8 « Fait » sur une notification remise : la tâche est cochée et la notification disparaît.
+- [ ] 7.9 Après un redémarrage du téléphone, ouvrir l'appli : les notifications qui étaient dans le volet reviennent,
+      pas celles qui avaient été balayées.
 
 ### 8. Bandeaux d'autorisation
 
