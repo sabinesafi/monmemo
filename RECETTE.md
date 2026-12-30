@@ -353,3 +353,7 @@ Créer « Test attente » avec un rappel **déjà passé** aujourd'hui, et une n
       « Supprimée : » suivi du titre (coupé par « … » s'il est long).
 - [ ] 20.14 Ouvrir une tâche « Test », changer seulement l'heure de son rappel › Enregistrer.
       Menu ⋮ › « Exporter le journal » : la ligne « modifier » porte « chg » avec « heure » (sans les heures elles-mêmes).
+- [ ] 20.15 Dans « À venir », chaque jour a un bandeau violet clair : « Aujourd'hui » et « Demain » suivis
+      de la date complète (« Demain jeudi 31 décembre »), les autres jours sans redire le jour
+      (« Samedi 2 janvier »). En faisant défiler, le bandeau du jour en cours reste en haut, juste sous
+      la barre de l'heure, puis laisse la place à celui du jour suivant.

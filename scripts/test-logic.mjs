@@ -560,4 +560,11 @@ test('même fréquence : l’heure et les réglages d’un autre type ne compten
   assert.ok(!MM.sameRule({ type: 'daily' }, { type: 'weekly', wd: 3 }));
 });
 
+test('liste : titre de chaque jour, sans redire le jour de la semaine au-delà de demain', () => {
+  const now = T('2026-12-30T10:00');
+  assert.deepEqual([...MM.dayHeading(T('2026-12-30T18:00'), now)], ["Aujourd'hui", 'mercredi 30 décembre']);
+  assert.deepEqual([...MM.dayHeading(T('2026-12-31T09:00'), now)], ['Demain', 'jeudi 31 décembre']);
+  assert.deepEqual([...MM.dayHeading(T('2027-01-02T11:00'), now)], ['Samedi', '2 janvier']);
+});
+
 console.log(`\n${n} tests réussis`);

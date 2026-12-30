@@ -287,8 +287,14 @@ function homeHtml() {
     return `<li class="sw" data-lp="${t.id}"><div class="row ${k}${armed ? ' armed' : ''}"><button class="ck" data-act="check" data-id="${t.id}" aria-label="Marquer comme faite : ${esc(t.title)}"><span></span></button><button class="rb" data-act="open" data-id="${t.id}"><span class="tt">${esc(t.title)}</span><span class="mt">${time ? `<span class="tm">${k === 'up' ? hm(time) : when(time)}</span>` : ''}${t.rec ? `<span>↻ ${esc(MM.recLabel(t.rec))}</span>` : ''}${!t.rec && t.rem.length > 1 ? `<span>${t.rem.length} rappels</span>` : ''}</span>${note ? `<span class="nt">${esc(note)}</span>` : ''}</button>${armed ? `<button class="btn rowdel" data-act="row-del" data-id="${t.id}">Supprimer</button>` : ''}${post}</div></li>`;
   };
   let days = '', last = '';
-  for (const t of up) { const l = dayLabel(MM.nextAt(t, t0)); if (l !== last) { days += `${last ? '</ul>' : ''}<p class="day">${l}</p><ul>`; last = l; } days += row(t, 'up'); }
-  if (last) days += '</ul>';
+  // Un bandeau par jour, qui reste en haut de l'écran tant qu'on fait défiler ce jour-là (choix de Sabine, 30/12).
+  for (const t of up) {
+    const [l, d] = MM.dayHeading(MM.nextAt(t, t0), t0);
+    // Chaque jour dans son propre bloc : son bandeau quitte le haut de l'écran quand le jour suivant arrive.
+    if (l + d !== last) { days += `${last ? '</ul></section>' : ''}<section><h3 class="day"><b>${l}</b> ${d}</h3><ul>`; last = l + d; }
+    days += row(t, 'up');
+  }
+  if (last) days += '</ul></section>';
   const head = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).format(t0);
   const banners = (st.syncFailed || st.channelFailed ? `<div class="banner"><span><b>Les rappels n'ont pas pu être mis à jour.</b> Certains risquent de ne pas arriver.</span><button class="btn" data-act="retry-sync">Réessayer</button></div>` : '')
     + (st.loadNewer ? `<div class="banner"><span><b>Tes tâches ont été enregistrées par une version plus récente de MonMémo.</b> Cette version ne sait pas les lire : rien n'a été effacé et tes rappels restent programmés. Réinstalle la version la plus récente, ou préviens Claude.</span></div>` : '')

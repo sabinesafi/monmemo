@@ -1068,4 +1068,10 @@ await test('page : l’en-tête figé et le texte qui défile restent hors des b
   assert.ok(/body::after\{[^}]*bottom:0;[^}]*height:var\(--sb\);background:var\(--bg\)/.test(css), 'bande opaque en bas');
 });
 
+await test('liste : un bandeau par jour dans « À venir », qui reste en haut en faisant défiler', async () => {
+  const app = await startApp({ stored: twoTasks() });
+  assert.ok(/<h3 class="day"><b>Demain<\/b> [a-z]+ \d+ [a-zéû]+<\/h3>/.test(app.html()), 'Demain suivi de la date complète');
+  assert.ok(/\.day\{position:sticky;top:var\(--st\)/.test(src('index.html')), 'bandeau collé sous la barre de l’heure');
+});
+
 console.log(`\n${n} tests réussis`);
