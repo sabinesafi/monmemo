@@ -580,7 +580,7 @@
     const out = [];
     let ev = null, inner = 0; // inner : dans un bloc interne à l'événement (une alarme), à ignorer
     for (const line of lines) {
-      const m = /^([\w-]+)((?:;[^:;=]+=(?:"[^"]*"|[^":;]*))*):(.*)$/.exec(line);
+      const m = /^([\w-]+)((?:;[^:;=]+=(?:"[^"]*"|[^":;]*))*):(.*)$/s.exec(line);
       if (!m) continue;
       const name = m[1].toUpperCase(), kind = m[3].trim().toUpperCase();
       if (name === 'BEGIN' && kind === 'VEVENT') { ev = {}; inner = 0; }
@@ -630,5 +630,63 @@
     return (begun ? "Jusqu'au " : hm(e.start) + " jusqu'au ") + day + ' ' + hm(e.end);
   }
 
-  root.MM = { AGENDA_FRESH, AGENDA_OLD, agendaUrl, parseIcs, agendaRead, agendaKeep, agendaItems, eventWhen, FORMAT_VERSION, MIGRATIONS, migrate, H, D, WD, DEFAULT_TIME, pad, mid, iso, hm, at, matches, occAfter, anchorFor, recLabel, norm, status, overAt, nextAt, overdueAt, markDone, skipOccurrence, sameRule, timeOn, lastDayFor, onceProblem, ruleOn, shiftSeries, changeRule, postpone, nid, desiredNotifications, syncPlan, deliveredToRemove, restorePlan, toNative, parseBackup, isValidData, readStored, backupObject, AUTO_DIR, AUTO_KEEP, autoBackupName, autoBackupList, autoBackupsToDelete, autoBackupDay, QUICK_TIMES, timeLabel, dayHeading, dayChoices, calendarMonth, defaultRem, remSummary, JOURNAL_VERSION, JOURNAL_DAYS, JOURNAL_MAX, taskKind, editParts, editPrint, editChanges, noteLine, shortTitle, SWIPE_START, SWIPE_DONE, swipeKind, swipeDone, journalEntry, journalAdd, journalRead, journalStored, journalExport, backupJournal, journalMerge };
+  // ---------- Notifications de l'agenda (choix de Sabine, 30/12) ----------
+  // À 18h, les événements du lendemain ; le dimanche à 18h, un seul résumé, celui de la semaine qui commence.
+  // Pas de notification pour un lendemain vide, sauf si l'agenda n'a pas pu être relu : il ne faut pas croire
+  // à tort que la journée est libre. La semaine vide, elle, est annoncée.
+  const AGENDA_HOUR = 18;
+  const AGENDA_PLAN_DAYS = 14; // notifications préparées d'avance, si l'agenda ne peut plus être relu
+  const AGENDA_LINES = 6;      // lignes d'événements par notification (Android n'en montre guère plus)
+  const shortDay = t => fmt(t, { weekday: 'short', day: 'numeric' });
+
+  // Moment d'un événement dans le résumé d'un jour (d : son début).
+  function dayMoment(e, d) {
+    const next = at(d, 1, 0);
+    if (!e.allDay && e.start >= d) return hm(e.start);
+    return !e.allDay && e.end < next ? "Jusqu'à " + hm(e.end) : 'Journée';
+  }
+  // Moment d'un événement dans le résumé de la semaine qui commence le jour d.
+  function weekMoment(e, d) {
+    const last = Math.max(e.start, e.end - 1), first = shortDay(e.start);
+    if (e.start < d) return "Jusqu'au " + shortDay(last);
+    if (mid(last) !== mid(e.start)) return first + ' au ' + shortDay(last);
+    return e.allDay ? first : first + ', ' + hm(e.start);
+  }
+  // Notifications des prochains soirs, d'après la dernière lecture (readAt). Chacune : heure (at), limite d'affichage
+  // si le téléphone était éteint (until), titre, lignes [en gras, texte], remarque (foot) et jour à ouvrir (day).
+  function agendaPlan(events, readAt, now) {
+    const out = [];
+    for (let k = 0; k < AGENDA_PLAN_DAYS; k++) {
+      const T = at(now, k, AGENDA_HOUR);
+      if (T <= now) continue;
+      const from = at(T, 1, 0), week = new Date(T).getDay() === 0, to = at(from, week ? 7 : 1, 0);
+      const list = events.filter(e => e.start < to && Math.max(e.end, e.start + 1) > from);
+      const old = T - readAt > AGENDA_OLD, n = list.length;
+      if (!n && !week && !old) continue;
+      const read = fmt(readAt, { weekday: 'long', day: 'numeric' }) + ' à ' + hm(readAt);
+      const count = n ? `${n} événement${n > 1 ? 's' : ''}` : old ? 'aucun événement connu' : 'aucun événement ponctuel';
+      const shown = n > AGENDA_LINES ? AGENDA_LINES - 1 : n;
+      out.push({
+        at: T, until: from,
+        // La date est dite : la notification peut être lue le lendemain matin, où « Demain » seul serait trompeur.
+        title: (week ? 'Ta semaine' : 'Demain, ' + shortDay(from)) + ' : ' + count,
+        lines: list.slice(0, shown).map(e => [week ? weekMoment(e, from) : dayMoment(e, from), e.title + (week && e.allDay && e.end <= at(e.start, 1, 0) ? ' (journée)' : '')])
+          .concat(n > shown ? [['', `+ ${n - shown} autres`]] : []),
+        foot: old ? `Agenda lu ${read} : des ajouts récents peuvent manquer.` : '',
+        day: iso(n ? Math.max(list[0].start, from) : from),
+      });
+    }
+    return out;
+  }
+  // Lecture en arrière-plan : appelée par le module Android (plugins/agenda), sans l'interface. raw : l'agenda gardé
+  // dans le téléphone ; text : le fichier reçu. Renvoie en texte ce qu'il doit garder et les notifications à prévoir,
+  // ou null si le fichier n'est pas un agenda (rien ne change alors).
+  function agendaBackground(raw, text, now) {
+    const old = agendaRead(raw), events = old && parseIcs(text);
+    if (!events) return null;
+    const fresh = agendaKeep(old.url, events, now);
+    return JSON.stringify({ store: JSON.stringify(fresh), plan: agendaPlan(fresh.events, now, now) });
+  }
+
+  root.MM = { agendaPlan, agendaBackground, AGENDA_FRESH, AGENDA_OLD, agendaUrl, parseIcs, agendaRead, agendaKeep, agendaItems, eventWhen, FORMAT_VERSION, MIGRATIONS, migrate, H, D, WD, DEFAULT_TIME, pad, mid, iso, hm, at, matches, occAfter, anchorFor, recLabel, norm, status, overAt, nextAt, overdueAt, markDone, skipOccurrence, sameRule, timeOn, lastDayFor, onceProblem, ruleOn, shiftSeries, changeRule, postpone, nid, desiredNotifications, syncPlan, deliveredToRemove, restorePlan, toNative, parseBackup, isValidData, readStored, backupObject, AUTO_DIR, AUTO_KEEP, autoBackupName, autoBackupList, autoBackupsToDelete, autoBackupDay, QUICK_TIMES, timeLabel, dayHeading, dayChoices, calendarMonth, defaultRem, remSummary, JOURNAL_VERSION, JOURNAL_DAYS, JOURNAL_MAX, taskKind, editParts, editPrint, editChanges, noteLine, shortTitle, SWIPE_START, SWIPE_DONE, swipeKind, swipeDone, journalEntry, journalAdd, journalRead, journalStored, journalExport, backupJournal, journalMerge };
 })(typeof window !== 'undefined' ? window : globalThis);

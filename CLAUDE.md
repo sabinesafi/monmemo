@@ -25,6 +25,8 @@ Le LISEZMOI.md décrit l'installation ; ce fichier ne donne que les conventions.
 - `scripts/test-logic.mjs` : tests de la logique (Node `assert`).
 - `scripts/test-app.mjs` : tests de `app.js` sur un faux téléphone (faux plugins,
   fausse page). Les deux sont lancés par `npm test`.
+- `plugins/agenda` : petit module Android maison (Java, plugin Capacitor local `monmemo-agenda`) pour l'agenda en
+  arrière-plan. Il n'est pas couvert par `npm test` : y mettre le moins de règles possible, elles vont dans `logic.js`.
 
 ## Rappels
 
@@ -52,6 +54,13 @@ déplacée. Clé `monmemo-agenda`, à part des tâches. Le lien donne accès à 
 contient, comme les tâches : accepté par Sabine le 30/12.) `loggingBehavior: "none"` dans `capacitor.config.json` :
 sinon Capacitor écrit le lien et l'agenda dans le journal d'Android (logcat). Pour déboguer, l'enlever le temps d'un
 essai sans le commiter, ou inspecter la page depuis Chrome (`chrome://inspect`).
+
+Notifications de l'agenda (tâches et agenda ont des mécanismes séparés) : `MM.agendaPlan()` prépare celles des 14
+prochains soirs (18h, le lendemain ; le dimanche, un seul résumé, la semaine). Le module les affiche à l'heure, relit
+l'agenda toutes les 3 heures environ et à 17h30 sans ouvrir l'appli, et refait le programme en exécutant
+`MM.agendaBackground()` de `logic.js` dans une page invisible. Le lien de Proton peut donner une copie ancienne, refaite
+seulement après une lecture : l'appli (`readAgendaAgain`) et le module (`readAgain`) relisent donc une 2e fois peu après.
+Le module n'écrit rien dans le journal d'Android, et crée lui-même la catégorie de notifications « Agenda ».
 
 ## Règles
 

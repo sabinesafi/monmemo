@@ -8,6 +8,8 @@ const Pref = window.capacitorPreferences && window.capacitorPreferences.Preferen
 const FS = window.capacitorFilesystemPluginCapacitor && window.capacitorFilesystemPluginCapacitor.Filesystem;
 const Share = window.capacitorShare && window.capacitorShare.Share;
 const Http = window.capacitorExports && window.capacitorExports.CapacitorHttp; // lecture de l'agenda, sans les limites d'une page web
+// Module Android de l'appli (plugins/agenda) : lit l'agenda sans ouvrir l'appli et affiche les notifications de 18h.
+const Background = window.capacitorExports && window.capacitorExports.registerPlugin && window.capacitorExports.registerPlugin('AgendaBackground');
 const native = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const KEY = 'monmemo';
 const KEY_BAD = 'monmemo-illisible'; // copie des données illisibles, gardée à part
@@ -146,13 +148,22 @@ async function loadAgenda() {
   try { agenda = MM.agendaRead(Pref ? (await Pref.get({ key: KEY_AGENDA })).value : localStorage.getItem(KEY_AGENDA)); }
   catch (e) { console.error('Agenda illisible', e); }
 }
+// Confie au module Android les notifications des prochains soirs, et la relecture régulière de l'agenda.
+async function planAgenda() {
+  if (!native || !Background) return;
+  try {
+    if (agenda) await Background.plan({ plan: JSON.stringify(MM.agendaPlan(agenda.events, agenda.readAt, now())) });
+    else await Background.clear();
+  } catch (e) { console.error('Notifications de l\'agenda', e && e.code); toast("Les notifications de l'agenda n'ont pas pu être préparées."); }
+}
 async function saveAgenda() {
   const raw = JSON.stringify(agenda); // « null » quand l'agenda est retiré
   if (Pref) await Pref.set({ key: KEY_AGENDA, value: raw }); else localStorage.setItem(KEY_AGENDA, raw);
 }
 // Lit l'agenda à cette adresse et le garde. Renvoie null si tout va bien, sinon la raison de l'échec.
+// again : c'est déjà la 2e lecture (voir readAgendaAgain).
 // wanted : redemandé après la lecture ; s'il répond non (fenêtre fermée), le résultat est abandonné.
-async function readAgenda(url, wanted = () => true) {
+async function readAgenda(url, wanted = () => true, again = false) {
   if (agendaReading) return 'Une lecture est déjà en cours.';
   agendaReading = url;
   const before = agenda;
@@ -165,19 +176,32 @@ async function readAgenda(url, wanted = () => true) {
     } else why = `Le lien ne fonctionne pas (réponse ${r.status}). Il a peut-être été supprimé dans Proton.`;
   } catch (e) { console.error('Agenda non lu', e && e.code); } // sans le message, qui peut contenir le lien
   agendaReading = null;
-  if (agenda !== before) return "L'agenda a été retiré."; // pendant la lecture
+  if (before && !agenda) return "L'agenda a été retiré."; // pendant la lecture
   if (!wanted()) return null;
   agendaFailed = !events;
   if (!events) return why;
   agenda = MM.agendaKeep(url, events, now());
   try { await saveAgenda(); }
   catch (e) { console.error('Agenda non enregistré', e); return "L'agenda a été lu, mais n'a pas pu être enregistré dans le téléphone."; }
+  await planAgenda();
+  if (!again) { clearTimeout(againTimer); againTimer = setTimeout(() => readAgendaAgain(url), AGENDA_AGAIN); }
   return null;
+}
+// Une 2e lecture, sans rien dire : le lien de Proton peut d'abord donner une copie ancienne de l'agenda, et ne la
+// refaire qu'après cette lecture (constaté le 30/12 : des événements ajoutés récemment n'arrivaient qu'à la 2e).
+const AGENDA_AGAIN = 20000; // ms
+let againTimer = null;
+async function readAgendaAgain(url) {
+  const same = () => !!agenda && agenda.url === url; // ni retiré, ni remplacé par un autre lien
+  if (!same() || agendaReading) return;
+  await readAgenda(url, same, true);
+  if (st.view === 'home') drawView(); // sans toucher à une fenêtre ouverte, où elle est peut-être en train d'écrire
 }
 // Relit l'agenda quand l'appli s'ouvre ou revient à l'écran. Un échec ne dérange pas : voir agendaBanner.
 async function refreshAgenda() {
-  if (!agenda || agendaReading || now() - agenda.readAt < MM.AGENDA_FRESH) return;
-  await readAgenda(agenda.url);
+  if (!agenda || agendaReading) return;
+  await loadAgenda(); // le module Android a pu le relire entre-temps
+  if (agenda && now() - agenda.readAt >= MM.AGENDA_FRESH) await readAgenda(agenda.url);
   if (st.view === 'home') render();
 }
 // Demandée depuis la fenêtre « Agenda Proton » (dlg) ou le bandeau : le résultat est toujours dit.
@@ -304,6 +328,13 @@ async function setupNative() {
     const fromOutside = st.isBg || now() - st.resumedAt < 3000 || now() - st.startedAt < 5000;
     if (fromOutside && App) setTimeout(() => App.minimizeApp().catch(() => {}), 1200);
   });
+  // Notification de l'agenda touchée : la liste s'ouvre au jour concerné (choix de Sabine).
+  if (native && Background) Background.addListener('openDay', async ({ day }) => {
+    await loadAgenda();
+    st.view = 'home'; st.dlg = null; st.menu = false; render();
+    const el = document.getElementById('jour-' + day);
+    if (el && el.scrollIntoView) el.scrollIntoView(); else scrollTo(0, 0);
+  });
   if (App) {
     App.addListener('pause', () => { st.isBg = true; });
     App.addListener('resume', () => { st.isBg = false; st.resumedAt = now(); render(); scheduleSync(); checkPerms(false); refreshAgenda(); });
@@ -392,7 +423,7 @@ function homeHtml() {
   for (const x of items) {
     const [l, d] = MM.dayHeading(x.at, t0);
     // Chaque jour dans son propre bloc : son bandeau quitte le haut de l'écran quand le jour suivant arrive.
-    if (l + d !== last) { days += `${last ? '</ul></section>' : ''}<section><h3 class="day"><b>${l}</b> ${d}</h3><ul>`; last = l + d; }
+    if (l + d !== last) { days += `${last ? '</ul></section>' : ''}<section id="jour-${iso(x.at)}"><h3 class="day"><b>${l}</b> ${d}</h3><ul>`; last = l + d; }
     days += x.html;
   }
   if (last) days += '</ul></section>';
@@ -654,15 +685,15 @@ function paint() {
 // Défilement (choix de Sabine) : un autre écran (tâche, tâches faites) s'ouvre toujours en haut ;
 // en revenant à la liste, on retrouve la position où elle était.
 let shownView = 'home', listScroll = 0;
-function render() {
+function drawView() {
   data.tasks.forEach(t => MM.norm(t, now()));
   const changed = st.view !== shownView;
   if (changed && shownView === 'home') listScroll = scrollY;
   document.getElementById('view').innerHTML = st.view === 'edit' ? editHtml() : st.view === 'done' ? doneHtml() : homeHtml();
   if (changed) scrollTo(0, st.view === 'home' ? listScroll : 0);
   shownView = st.view;
-  paint();
 }
+function render() { drawView(); paint(); }
 
 // ---------- Export / import ----------
 function doExport() {
@@ -818,7 +849,7 @@ document.addEventListener('click', e => {
     case 'agenda-retry': return askAgenda(agenda.url);
     case 'agenda-remove-ok':
       agenda = null; agendaFailed = false; st.dlg = null; toast('Agenda retiré.');
-      saveAgenda().catch(e => toast("L'agenda n'a pas pu être retiré du téléphone : " + (e && e.message)));
+      saveAgenda().then(planAgenda).catch(e => toast("L'agenda n'a pas pu être retiré du téléphone : " + (e && e.message)));
       return render();
     case 'perm-notif': return checkPerms(true);
     case 'perm-exact': return LN && LN.changeExactNotificationSetting().then(() => checkPerms(false)).catch(e => toast("Impossible d'ouvrir le réglage : " + (e && e.message)));
@@ -930,6 +961,7 @@ window.addEventListener('unhandledrejection', e => unexpected(e.reason));
   scheduleSync();
   // Android peut vider le volet juste après le lancement qui suit une mise à jour : on revérifie.
   setTimeout(scheduleSync, SHADE_RECHECK);
-  refreshAgenda();
+  await refreshAgenda();
+  if (agenda) planAgenda(); // au cas où Android aurait oublié les notifications prévues
 })();
 }

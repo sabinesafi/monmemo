@@ -628,6 +628,9 @@ test('agenda : lignes coupées en deux et alarmes de l’événement', () => {
   assert.equal(e.title, 'Visite du garage');
   assert.equal(e.end, e.start);
 });
+test('agenda : un titre contenant un séparateur invisible (texte collé) est gardé', () => {
+  assert.deepEqual(titles(ics(['UID:a', PARIS + '20270105T103000', 'SUMMARY:Dentiste\u2028contrôle'])), ['Dentiste\u2028contrôle'.replace(/\s+/g, ' ')]);
+});
 test('agenda : fichier tel que Proton l’écrit, avec la description du fuseau (elle a ses propres RRULE et DTSTART)', () => {
   const zone = ['BEGIN:VTIMEZONE', 'TZID:Europe/Paris', 'BEGIN:STANDARD', 'DTSTART:19701025T030000', 'RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU', 'END:STANDARD', 'END:VTIMEZONE'];
   const text = ics(
@@ -689,6 +692,71 @@ test('agenda : un gros agenda ne recrée pas l’outil de calcul du fuseau à ch
 test('agenda : réveillon et changement d’année', () => {
   const [e] = MM.parseIcs(ics(['UID:a', PARIS + '20261231T200000', 'DTEND;TZID=Europe/Paris:20270101T020000', 'SUMMARY:Réveillon']));
   assert.equal(MM.eventWhen(e, T('2026-12-30T10:00')), "20:00 jusqu'au ven. 1 janv. 02:00");
+});
+// ---------- Notifications de l'agenda ----------
+const ev = (title, start, end, allDay = false) => ({ id: title, title, place: '', start: T(start), end: T(end), allDay });
+// Notification prévue ce jour-là à 18h (undefined s'il n'y en a pas). MON : lundi 4 janvier 2027 à 10h, juste après une lecture.
+const MON = T('2027-01-04T10:00');
+const evening = (day, events, readAt = MON, now = MON) => plain(MM.agendaPlan(events, readAt, now)).find(n => n.at === T(day + 'T18:00'));
+
+test('notification de la veille : les événements du lendemain, à 18h', () => {
+  const n = evening('2027-01-04', [ev('Dentiste', '2027-01-05T10:30', '2027-01-05T11:15'), ev('Concert', '2027-01-05T20:00', '2027-01-05T22:00'), ev('Salon', '2027-01-06T00:00', '2027-01-07T00:00', true)]);
+  assert.equal(n.title, 'Demain, mar. 5 : 2 événements');
+  assert.deepEqual(n.lines, [['10:30', 'Dentiste'], ['20:00', 'Concert']]);
+  assert.equal(n.foot, '');
+  assert.equal(n.day, '2027-01-05');
+  assert.equal(n.until, T('2027-01-05T00:00'), 'téléphone éteint à 18h : affichable jusqu’à minuit');
+});
+test('notification de la veille : journée entière, sur plusieurs jours, passé minuit', () => {
+  const list = [ev('Stage', '2027-01-04T00:00', '2027-01-07T00:00', true), ev('Train de nuit', '2027-01-04T21:00', '2027-01-05T07:30'), ev('Salon', '2027-01-05T00:00', '2027-01-06T00:00', true)];
+  const n = evening('2027-01-04', list);
+  assert.deepEqual(n.lines, [['Journée', 'Stage'], ["Jusqu'à 07:30", 'Train de nuit'], ['Journée', 'Salon']]);
+  assert.equal(n.day, '2027-01-05');
+  assert.equal(evening('2027-01-05', list).title, 'Demain, mer. 6 : 1 événement', 'le stage dure encore');
+  const wed = T('2027-01-06T10:00');
+  assert.equal(evening('2027-01-06', list, wed, wed), undefined, 'le stage est fini');
+});
+test('notification de la veille : rien pour un lendemain vide, sauf si l’agenda n’a pas été relu depuis plus de 24 h', () => {
+  assert.equal(evening('2027-01-04', []), undefined);
+  const n = evening('2027-01-06', []);
+  assert.equal(n.title, 'Demain, jeu. 7 : aucun événement connu');
+  assert.equal(n.foot, 'Agenda lu lundi 4 à 10:00 : des ajouts récents peuvent manquer.');
+});
+test('notification du dimanche : un seul résumé, celui de la semaine, du lundi au dimanche', () => {
+  const read = T('2027-01-10T15:00');
+  const list = [ev('Stage', '2027-01-09T00:00', '2027-01-13T00:00', true), ev('Dentiste', '2027-01-12T10:30', '2027-01-12T11:15'), ev('Salon', '2027-01-14T00:00', '2027-01-15T00:00', true), ev('Voyage', '2027-01-16T00:00', '2027-01-19T00:00', true), ev('Fête', '2027-01-17T20:00', '2027-01-17T23:00'), ev('Trop tard', '2027-01-18T09:00', '2027-01-18T10:00')];
+  const all = plain(MM.agendaPlan(list, read, read)).filter(n => n.at < T('2027-01-11T00:00'));
+  assert.equal(all.length, 1);
+  assert.equal(all[0].title, 'Ta semaine : 5 événements');
+  assert.deepEqual(all[0].lines, [["Jusqu'au mar. 12", 'Stage'], ['mar. 12, 10:30', 'Dentiste'], ['jeu. 14', 'Salon (journée)'], ['sam. 16 au lun. 18', 'Voyage'], ['dim. 17, 20:00', 'Fête']]);
+  assert.equal(all[0].day, '2027-01-11');
+});
+test('notification du dimanche : envoyée même si la semaine est vide', () => {
+  const read = T('2027-01-10T15:00'), n = evening('2027-01-10', [], read, read);
+  assert.equal(n.title, 'Ta semaine : aucun événement ponctuel');
+  assert.deepEqual([n.lines, n.foot], [[], '']);
+});
+test('notifications de l’agenda : au plus 6 lignes, la dernière dit combien il en reste', () => {
+  const many = k => Array.from({ length: k }, (_, i) => ev('E' + i, `2027-01-05T1${i}:00`, `2027-01-05T1${i}:30`));
+  assert.equal(evening('2027-01-04', many(6)).lines.length, 6);
+  const n = evening('2027-01-04', many(8));
+  assert.equal(n.title, 'Demain, mar. 5 : 8 événements');
+  assert.deepEqual([n.lines.length, n.lines[5]], [6, ['', '+ 3 autres']]);
+});
+test('notifications de l’agenda : 18h reste 18h au changement d’heure, et un soir passé n’est plus prévu', () => {
+  const now = T('2027-03-27T19:00');
+  const plan = plain(MM.agendaPlan([ev('Pique-nique', '2027-03-29T12:00', '2027-03-29T14:00')], now, now));
+  assert.equal(plan[0].at, T('2027-03-28T18:00'));
+  assert.equal(plan[0].title, 'Ta semaine : 1 événement');
+});
+test('lecture en arrière-plan : garde les événements et prépare les notifications', () => {
+  const raw = JSON.stringify(MM.agendaKeep('https://a.fr/x', [], 5));
+  const file = ics(['UID:a', PARIS + '20270105T103000', 'SUMMARY:Dentiste']);
+  const o = JSON.parse(MM.agendaBackground(raw, file, MON)), kept = plain(MM.agendaRead(o.store));
+  assert.deepEqual([kept.url, kept.readAt, kept.events.map(e => e.title)], ['https://a.fr/x', MON, ['Dentiste']]);
+  assert.equal(o.plan[0].title, 'Demain, mar. 5 : 1 événement');
+  assert.equal(MM.agendaBackground(raw, '<html>erreur</html>', MON), null, 'une page d’erreur n’efface rien');
+  assert.equal(MM.agendaBackground('null', file, MON), null, 'agenda retiré');
 });
 test('Capacitor n’écrit rien dans le journal d’Android (le lien de l’agenda y serait en clair)', () => {
   const config = JSON.parse(readFileSync(new URL('../capacitor.config.json', import.meta.url), 'utf8'));

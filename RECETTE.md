@@ -380,3 +380,17 @@ Créer « Test attente » avec un rappel **déjà passé** aujourd'hui, et une n
 - [ ] 21.6 Un événement au titre long (plus de 80 lettres) et plein d'accents s'affiche en entier, sans « � ».
 - [ ] 21.7 Menu ⋮ › « Agenda Proton » › « Changer le lien » : coller un lien puis « Annuler » pendant « Lecture… » :
       rien ne change, l'agenda précédent reste.
+- [ ] 21.8 Ajouter un événement dans l'agenda, puis « Relire maintenant » : s'il manque, il apparaît dans la liste
+      dans la minute, sans rien toucher (l'appli relit une 2e fois). Proton peut parfois mettre plus longtemps.
+
+### 22. Notifications de l'agenda
+
+- [ ] 22.1 À 18h, sans avoir ouvert l'appli, une notification donne les événements du lendemain, avec l'heure
+      (« Journée » pour une journée entière). Rien si le lendemain est vide.
+- [ ] 22.2 Le dimanche à 18h, une seule notification : « Ta semaine », du lundi au dimanche, même vide.
+- [ ] 22.3 Toucher la notification ouvre la liste au jour annoncé, l'appli étant fermée ou déjà ouverte.
+- [ ] 22.4 Un événement ajouté le matin dans l'agenda est dans la notification du soir, sans ouvrir MonMémo de la journée.
+- [ ] 22.5 Redémarrer le téléphone dans la journée, sans ouvrir l'appli : la notification de 18h arrive quand même.
+- [ ] 22.6 Menu ⋮ › « Agenda Proton » › « Retirer l'agenda » : plus de notification de l'agenda à 18h.
+- [ ] 22.7 Les rappels des tâches arrivent comme avant, avec leurs boutons (Fait, +1h, Demain).
+- [ ] 22.8 Dans les Paramètres d'Android, les notifications de MonMémo ont une catégorie « Agenda », à part des rappels.

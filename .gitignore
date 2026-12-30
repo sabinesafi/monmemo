@@ -1,5 +1,6 @@
 node_modules/
-android/
+/android/
 www/lib/
 .DS_Store
 MonMemo-sauvegarde-*.json
+plugins/*/android/build/

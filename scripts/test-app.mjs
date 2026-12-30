@@ -55,6 +55,12 @@ async function startApp({ stored = null, getFails = false, pending = [], deliver
   };
   const appListeners = {};
   const CapacitorHttp = { async get({ url }) { log.http = (log.http || 0) + 1; await tick(); if (!web[url]) throw new Error('réseau ' + url); return web[url]; } };
+  // Module Android de l'agenda (plugins/agenda) : log.plan est le dernier programme de notifications reçu, null s'il est arrêté.
+  const AgendaBackground = {
+    async plan({ plan }) { if (fail.plan) throw new Error('module'); log.plan = JSON.parse(plan); }, async clear() { log.plan = null; },
+    addListener(type, fn) { agendaListeners[type] = fn; },
+  };
+  const agendaListeners = {};
   const App = { addListener(type, fn) { appListeners[type] = fn; }, async minimizeApp() {} };
   const documents = new Map(Object.entries(docs));
   const inDocs = directory => assert.equal(directory, 'DOCUMENTS', 'copie automatique : dossier Documents');
@@ -66,7 +72,7 @@ async function startApp({ stored = null, getFails = false, pending = [], deliver
   };
   const els = new Map();
   const handlers = {}, winHandlers = {}, timers = []; // timers : jamais lancés d'eux-mêmes, voir runTimer
-  const el = id => { if (!els.has(id)) els.set(id, { id, innerHTML: '', value: '', focus() {}, click() {} }); return els.get(id); };
+  const el = id => { if (!els.has(id)) els.set(id, { id, innerHTML: '', value: '', focus() {}, click() {}, scrollIntoView() { log.scrolledTo = id; } }); return els.get(id); };
   const ctx = {
     Math, Date: PhoneDate, Intl, String, Number, Array, Object, JSON, Set, Map, Promise, Error, RegExp,
     console: { log() {}, warn() {}, error() {} },
@@ -76,9 +82,9 @@ async function startApp({ stored = null, getFails = false, pending = [], deliver
     capacitorPreferences: { Preferences },
     capacitorLocalNotifications: { LocalNotifications },
     capacitorApp: { App },
-    capacitorExports: { CapacitorHttp },
+    capacitorExports: { CapacitorHttp, registerPlugin: name => { assert.equal(name, 'AgendaBackground'); return AgendaBackground; } },
     capacitorFilesystemPluginCapacitor: { Filesystem },
-    document: { getElementById: el, addEventListener(type, fn) { handlers[type] = fn; } },
+    document: { getElementById: id => !id.startsWith('jour-') || el('view').innerHTML.includes(`id="${id}"`) ? el(id) : null, addEventListener(type, fn) { handlers[type] = fn; } },
   };
   ctx.addEventListener = (type, fn) => { winHandlers[type] = fn; };
   // Clavier : hauteur visible de la page, champ actif et positions à l'écran (voir openKeyboard).
@@ -137,8 +143,9 @@ async function startApp({ stored = null, getFails = false, pending = [], deliver
   const reminders = () => [...phone.values()].filter(n => n.extra && n.extra.k === 't').sort((a, b) => a.schedule.at - b.schedule.at).map(n => [n.id, local(n.schedule.at)]);
   const type = (id, value) => handlers.input({ target: { id, value } }); // saisie dans un champ
   const resume = async () => { appListeners.resume(); for (let i = 0; i < 5; i++) await tick(); }; // retour dans l'appli
+  const openDay = async day => { await agendaListeners.openDay({ day }); }; // notification de l'agenda touchée
   const clearShade = () => { delivered = []; }; // Android vide le volet, les fiches restent
-  return { type, resume, clearShade, reminders, setClock: t => { clock = t; }, log, store, notif, journalEntries, documents, importBackup, press, check, resizeView, handlersChange, fail, winHandlers, el, pointer, rowOf, runTimer, waiting, change, html: () => el('view').innerHTML + el('toast').innerHTML, dlg: () => el('dlg').innerHTML, scrollY: () => ctx.scrollY, setScroll: y => { ctx.scrollY = y; } };
+  return { openDay, type, resume, clearShade, reminders, setClock: t => { clock = t; }, log, store, notif, journalEntries, documents, importBackup, press, check, resizeView, handlersChange, fail, winHandlers, el, pointer, rowOf, runTimer, waiting, change, html: () => el('view').innerHTML + el('toast').innerHTML, dlg: () => el('dlg').innerHTML, scrollY: () => ctx.scrollY, setScroll: y => { ctx.scrollY = y; } };
 }
 
 let n = 0;
@@ -1241,6 +1248,67 @@ await test('agenda : fermer la fenêtre pendant une relecture ne la perd pas', a
 await test('agenda : un titre ou un lieu contenant du HTML s’affiche comme du texte', async () => {
   const { app } = await withAgenda({ web: { [LINK]: calendar(vevent('<img src=x onerror=1>', '20270105', ['LOCATION:<script>1</script>'])) } });
   assert.ok(app.html().includes('&lt;img') && !/<img|<script/.test(app.html()));
+});
+await test('agenda : relu une 2e fois peu après, car le lien peut d’abord donner une copie ancienne', async () => {
+  const { app, web } = await withAgenda();
+  web[LINK] = calendar(vevent('Dentiste', '20270105'), ['BEGIN:VEVENT', 'UID:s', 'DTSTART;VALUE=DATE:20270106', 'SUMMARY:Salon', 'END:VEVENT']);
+  app.runTimer(20000);
+  for (let i = 0; i < 5; i++) await tick();
+  assert.ok(app.html().includes('Salon'), 'affiché sans rien toucher');
+  assert.equal(app.log.http, 2);
+  assert.equal(app.waiting(20000).length, 0, 'pas de 3e lecture');
+  assert.ok(app.log.plan[0].title.includes('1 événement') && app.log.plan[1].lines[0][1] === 'Salon', 'les notifications suivent');
+});
+await test('agenda : la 2e lecture ne remet pas un agenda retiré, et laisse la fenêtre ouverte telle quelle', async () => {
+  const { app } = await withAgenda();
+  await app.press('agenda-link'); app.type('aUrl', 'https://en.cours');
+  const before = app.dlg();
+  app.el('dlg').innerHTML = before + '<!-- saisie en cours -->';
+  app.runTimer(20000);
+  for (let i = 0; i < 5; i++) await tick();
+  assert.ok(app.dlg().endsWith('<!-- saisie en cours -->'), 'fenêtre redessinée pendant la saisie');
+  await app.press('agenda-read'); await app.press('agenda-remove-ok');
+  const reads = app.log.http;
+  app.runTimer(20000);
+  for (let i = 0; i < 5; i++) await tick();
+  assert.equal(app.log.http, reads);
+  assert.equal(app.store.get('monmemo-agenda'), 'null');
+});
+await test('agenda : les notifications sont confiées au module à la lecture et au démarrage, et arrêtées au retrait', async () => {
+  const { app } = await withAgenda();
+  assert.equal(local(app.log.plan[0].at), '2027-01-04 18:00');
+  assert.equal(app.log.plan[0].lines[0].join(' '), '10:30 Dentiste');
+  const again = await startApp({ stored: plantsAndBooks, at: N10 + 36e4, before: { 'monmemo-agenda': app.store.get('monmemo-agenda') } });
+  assert.equal(again.log.http, undefined, 'lu il y a moins d’une heure');
+  assert.equal(again.log.plan[0].lines[0].join(' '), '10:30 Dentiste');
+  await again.press('agenda-remove-ok');
+  assert.equal(again.log.plan, null);
+});
+await test('agenda : module en échec, l’agenda est quand même lu et affiché, et un message le dit', async () => {
+  const { app } = await withAgenda({ fail: { plan: true } });
+  assert.ok(app.html().includes('Dentiste') && app.store.get('monmemo-agenda').includes('Dentiste'));
+  const later = await startApp({ stored: plantsAndBooks, at: N10 + 36e4, fail: { plan: true }, before: { 'monmemo-agenda': app.store.get('monmemo-agenda') } });
+  assert.ok(later.html().includes('pas pu être préparées'));
+});
+await test('agenda : relu par le module, l’appli reprend sa copie sans relire', async () => {
+  const { app } = await withAgenda();
+  const o = JSON.parse(app.store.get('monmemo-agenda')), t = N10 + 3 * 36e5;
+  o.readAt = t - 6e5; o.events[0].title = 'Orthodontiste';
+  app.store.set('monmemo-agenda', JSON.stringify(o));
+  app.setClock(t); await app.resume();
+  assert.ok(app.html().includes('Orthodontiste'));
+  assert.equal(app.log.http, 1);
+});
+await test('agenda : toucher la notification ouvre la liste au jour voulu, même depuis une tâche', async () => {
+  const { app } = await withAgenda();
+  await app.press('edit', undefined, 'Plantes');
+  await app.openDay('2027-01-05');
+  assert.equal(app.log.scrolledTo, 'jour-2027-01-05');
+  assert.ok(app.html().includes('Dentiste'));
+  app.log.scrolledTo = null; app.setScroll(300);
+  await app.openDay('2027-01-09');
+  assert.equal(app.log.scrolledTo, null);
+  assert.equal(app.scrollY(), 0, 'jour sans rien dans la liste : haut de la liste');
 });
 await test('sans agenda : aucun accès à Internet', async () => {
   const app = await startApp({ stored: plantsAndBooks, at: N10 });

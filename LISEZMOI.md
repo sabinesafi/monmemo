@@ -23,7 +23,7 @@ Android Studio s'ouvre : choisir le téléphone dans la barre du haut, puis ▶ 
 npm run android:sync
 ```
 
-puis ▶ (Run) dans Android Studio. Les tâches enregistrées sur le téléphone sont conservées.
+puis ▶ (Run) dans Android Studio. Si `package.json` a changé, lancer d'abord `npm ci`. Les tâches enregistrées sur le téléphone sont conservées.
 
 ## Vérifier la logique
 
@@ -41,6 +41,7 @@ que la mise à jour signale comme à risque.
 
 - `www/index.html` : page et styles
 - `www/app.js` : interface, stockage, synchronisation des rappels
+- `plugins/agenda` : module Android qui lit l'agenda et affiche ses notifications sans ouvrir l'appli
 - `www/logic.js` : récurrences, rappels, récap du matin (sans interface)
 - `resources/` : icônes, son silencieux, écran de lancement (copiés dans le projet Android)
 - `scripts/` : copie des bibliothèques, installation Android, tests
