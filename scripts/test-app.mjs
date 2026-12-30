@@ -1284,6 +1284,10 @@ await test('agenda : les notifications sont confiées au module à la lecture et
   await again.press('agenda-remove-ok');
   assert.equal(again.log.plan, null);
 });
+await test('sans agenda au démarrage : le module est arrêté, au cas où il ne l’aurait pas été au retrait', async () => {
+  const app = await startApp({ stored: plantsAndBooks, at: N10, before: { 'monmemo-agenda': 'null' } });
+  assert.equal(app.log.plan, null);
+});
 await test('agenda : module en échec, l’agenda est quand même lu et affiché, et un message le dit', async () => {
   const { app } = await withAgenda({ fail: { plan: true } });
   assert.ok(app.html().includes('Dentiste') && app.store.get('monmemo-agenda').includes('Dentiste'));

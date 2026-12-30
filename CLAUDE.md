@@ -57,9 +57,9 @@ essai sans le commiter, ou inspecter la page depuis Chrome (`chrome://inspect`).
 
 Notifications de l'agenda (tâches et agenda ont des mécanismes séparés) : `MM.agendaPlan()` prépare celles des 14
 prochains soirs (18h, le lendemain ; le dimanche, un seul résumé, la semaine). Le module les affiche à l'heure, relit
-l'agenda toutes les 3 heures environ et à 17h30 sans ouvrir l'appli, et refait le programme en exécutant
+l'agenda toutes les 3 heures environ et à 17h30 et 17h45 sans ouvrir l'appli, et refait le programme en exécutant
 `MM.agendaBackground()` de `logic.js` dans une page invisible. Le lien de Proton peut donner une copie ancienne, refaite
-seulement après une lecture : l'appli (`readAgendaAgain`) et le module (`readAgain`) relisent donc une 2e fois peu après.
+seulement après une lecture : l'appli (`readAgendaAgain`) et le module (alarme de 17h45) relisent donc une 2e fois peu après.
 Le module n'écrit rien dans le journal d'Android, et crée lui-même la catégorie de notifications « Agenda ».
 
 ## Règles

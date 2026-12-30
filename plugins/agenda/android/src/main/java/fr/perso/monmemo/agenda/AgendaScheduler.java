@@ -17,16 +17,17 @@ final class AgendaScheduler {
 
     static final String ACTION_NOTIFY = "fr.perso.monmemo.agenda.NOTIFIER";
     static final String ACTION_READ = "fr.perso.monmemo.agenda.LIRE";
+    static final String ACTION_READ_AGAIN = "fr.perso.monmemo.agenda.RELIRE";
 
     static final int JOB_REGULAR = 7301;
     static final int JOB_BEFORE_EVENING = 7302;
-    static final int JOB_AGAIN = 7303;
-    // Le lien de Proton peut donner une copie ancienne, refaite seulement après la lecture : on relit une 2e fois.
-    private static final long AGAIN_DELAY = 2 * 60 * 1000L;
     private static final long EVERY = 3 * 60 * 60 * 1000L;
-    // Une lecture de plus, peu avant la notification de 18h.
+    // Deux lectures de plus avant la notification de 18h : le lien de Proton peut donner une copie ancienne, refaite
+    // seulement après une lecture. Deux alarmes, car une simple tâche différée peut attendre des heures, téléphone en
+    // veille. Au moins 10 minutes entre deux alarmes : en veille, d'anciens Android n'en laissent pas passer plus.
     private static final int READ_HOUR = 17;
     private static final int READ_MINUTE = 30;
+    private static final int READ_AGAIN_MINUTE = 45;
 
     private AgendaScheduler() {}
 
@@ -48,20 +49,28 @@ final class AgendaScheduler {
         AlarmManager alarms = c.getSystemService(AlarmManager.class);
         alarms.cancel(pending(c, ACTION_NOTIFY));
         alarms.cancel(pending(c, ACTION_READ));
+        alarms.cancel(pending(c, ACTION_READ_AGAIN));
         JobScheduler jobs = c.getSystemService(JobScheduler.class);
         jobs.cancel(JOB_REGULAR);
         jobs.cancel(JOB_BEFORE_EVENING);
-        jobs.cancel(JOB_AGAIN);
     }
 
     private static void showDue(Context c, long now) {
+        // Agenda retiré sans que l'appli ait pu le dire au module.
+        if (AgendaStore.url(AgendaStore.agenda(c)) == null) return;
         JSONArray plan = AgendaStore.plan(c), rest = new JSONArray();
         for (int i = 0; i < plan.length(); i++) {
             JSONObject n = plan.optJSONObject(i);
             if (n == null) continue;
-            if (n.optLong("at") > now) rest.put(n);
+            long at = n.optLong("at");
+            if (at > now) rest.put(n);
+            // Une lecture à cheval sur 18h peut redonner le résumé qui vient d'être affiché.
+            else if (at <= AgendaStore.lastShown(c)) continue;
             // Téléphone éteint à 18h : affichée au réveil, tant que le jour annoncé n'a pas commencé.
-            else if (n.optLong("until") > now) AgendaNotifier.show(c, n);
+            else if (n.optLong("until") > now) {
+                AgendaNotifier.show(c, n);
+                AgendaStore.setLastShown(c, at);
+            }
         }
         if (rest.length() != plan.length()) AgendaStore.setPlan(c, rest);
     }
@@ -75,7 +84,9 @@ final class AgendaScheduler {
         AlarmManager alarms = c.getSystemService(AlarmManager.class);
         if (next == Long.MAX_VALUE) alarms.cancel(pending(c, ACTION_NOTIFY));
         else wake(c, alarms, next, ACTION_NOTIFY);
-        wake(c, alarms, nextRead(System.currentTimeMillis()), ACTION_READ);
+        long now = System.currentTimeMillis();
+        wake(c, alarms, nextRead(now, READ_MINUTE), ACTION_READ);
+        wake(c, alarms, nextRead(now, READ_AGAIN_MINUTE), ACTION_READ_AGAIN);
 
         // Déjà programmée : ne pas la remplacer, cela ferait repartir les 3 heures de zéro.
         JobScheduler jobs = c.getSystemService(JobScheduler.class);
@@ -91,11 +102,11 @@ final class AgendaScheduler {
         else alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, when, pending(c, action));
     }
 
-    static long nextRead(long now) {
+    private static long nextRead(long now, int minute) {
         Calendar k = Calendar.getInstance();
         k.setTimeInMillis(now);
         k.set(Calendar.HOUR_OF_DAY, READ_HOUR);
-        k.set(Calendar.MINUTE, READ_MINUTE);
+        k.set(Calendar.MINUTE, minute);
         k.set(Calendar.SECOND, 0);
         k.set(Calendar.MILLISECOND, 0);
         if (k.getTimeInMillis() <= now) k.add(Calendar.DAY_OF_MONTH, 1);
@@ -109,10 +120,6 @@ final class AgendaScheduler {
         // « Urgent » : lancé même si le téléphone est en veille profonde.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) b.setExpedited(true);
         c.getSystemService(JobScheduler.class).schedule(b.build());
-    }
-
-    static void readAgain(Context c) {
-        c.getSystemService(JobScheduler.class).schedule(job(c, JOB_AGAIN).setMinimumLatency(AGAIN_DELAY).build());
     }
 
     private static JobInfo.Builder job(Context c, int id) {

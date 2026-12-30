@@ -22,7 +22,8 @@ import org.json.JSONObject;
 public class AgendaReadJob extends JobService {
 
     private static final int TIMEOUT = 20_000;
-    private static final int MAX_SIZE = 20 * 1024 * 1024;
+    // De quoi lire environ 10 000 événements. Au-delà, le calcul pourrait épuiser la mémoire et arrêter l'appli.
+    private static final int MAX_SIZE = 5 * 1024 * 1024;
 
     private final Handler main = new Handler(Looper.getMainLooper());
     /** Lectures en cours. Deux peuvent se croiser : chacune est arrêtée à part. Touché seulement par le fil principal. */
@@ -61,7 +62,6 @@ public class AgendaReadJob extends JobService {
             // Agenda retiré, changé ou relu par l'appli entre-temps : cette lecture ne compte plus.
             String now = AgendaStore.agenda(this);
             if (result != null && now != null && now.equals(before) && url.equals(AgendaStore.url(now))) keep(result);
-            if (result != null && params.getJobId() == AgendaScheduler.JOB_BEFORE_EVENING) AgendaScheduler.readAgain(this);
             finish(params);
         });
     }

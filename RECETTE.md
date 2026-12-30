@@ -394,3 +394,5 @@ Créer « Test attente » avec un rappel **déjà passé** aujourd'hui, et une n
 - [ ] 22.6 Menu ⋮ › « Agenda Proton » › « Retirer l'agenda » : plus de notification de l'agenda à 18h.
 - [ ] 22.7 Les rappels des tâches arrivent comme avant, avec leurs boutons (Fait, +1h, Demain).
 - [ ] 22.8 Dans les Paramètres d'Android, les notifications de MonMémo ont une catégorie « Agenda », à part des rappels.
+- [ ] 22.9 Vers 17h20, ajouter un événement pour le lendemain dans l'agenda, puis laisser le téléphone verrouillé
+      et immobile : l'événement est dans la notification de 18h. (Proton peut parfois mettre plus longtemps.)

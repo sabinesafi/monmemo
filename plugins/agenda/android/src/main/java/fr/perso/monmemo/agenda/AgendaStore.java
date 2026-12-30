@@ -15,6 +15,7 @@ final class AgendaStore {
     // Notifications des prochains soirs, préparées par MM.agendaPlan (www/logic.js).
     private static final String OWN_FILE = "monmemo-agenda-notifications";
     private static final String OWN_KEY = "plan";
+    private static final String SHOWN_KEY = "derniere"; // heure prévue de la dernière notification affichée
 
     private AgendaStore() {}
 
@@ -55,6 +56,14 @@ final class AgendaStore {
 
     static void setPlan(Context c, JSONArray plan) {
         own(c).edit().putString(OWN_KEY, plan.toString()).commit();
+    }
+
+    static long lastShown(Context c) {
+        return own(c).getLong(SHOWN_KEY, 0);
+    }
+
+    static void setLastShown(Context c, long at) {
+        own(c).edit().putLong(SHOWN_KEY, at).commit();
     }
 
     static void clear(Context c) {

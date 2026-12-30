@@ -962,6 +962,6 @@ window.addEventListener('unhandledrejection', e => unexpected(e.reason));
   // Android peut vider le volet juste après le lancement qui suit une mise à jour : on revérifie.
   setTimeout(scheduleSync, SHADE_RECHECK);
   await refreshAgenda();
-  if (agenda) planAgenda(); // au cas où Android aurait oublié les notifications prévues
+  planAgenda(); // au cas où Android aurait oublié les notifications prévues, ou l'arrêt demandé au retrait de l'agenda
 })();
 }
