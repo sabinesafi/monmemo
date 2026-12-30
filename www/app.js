@@ -479,10 +479,12 @@ function save(scope) {
 function openCal(x) {
   const today = iso(now()), date = x.date < today ? today : x.date;
   const t = x === draft.occ && byId(draft.id); // tâche répétée : jusqu'à la veille de l'occurrence suivante
-  st.dlg = { k: 'cal', id: x.id, date, time: x.time, until: t ? MM.lastDayFor(t, now()) : undefined, y: +date.slice(0, 4), mo: +date.slice(5, 7) - 1 };
+  st.dlg = { k: 'cal', id: x.id, date, until: t ? MM.lastDayFor(t, now()) : undefined, y: +date.slice(0, 4), mo: +date.slice(5, 7) - 1 };
 }
 function calHtml(g) {
-  const m = MM.calendarMonth(g.y, g.mo, now(), g.until), n = new Date(now()), sum = MM.remSummary(g.date, g.time);
+  // Le calendrier ne choisit que le jour (choix de Sabine) : le titre ne donne donc pas l'heure.
+  const m = MM.calendarMonth(g.y, g.mo, now(), g.until), n = new Date(now());
+  const sum = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(g.date + 'T12:00'));
   const first = g.y === n.getFullYear() && g.mo === n.getMonth();
   const arrow = (v, label, d, off) => `<button class="icon" data-act="cal-move" data-v="${v}" aria-label="${label}"${off ? ' disabled' : ''}><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg></button>`;
   const day = d => `<button class="cd${d.weekend ? ' we' : ''}${d.date === g.date ? ' on' : ''}" data-act="cal-day" data-v="${d.date}" aria-label="${d.label}" aria-pressed="${d.date === g.date}"${d.off ? ' disabled' : ''}>${d.n}</button>`;
@@ -490,7 +492,6 @@ function calHtml(g) {
     <div class="cm">${arrow(-1, 'Mois précédent', 'M15 6l-6 6 6 6', first)}<b>${m.title}</b>${arrow(1, 'Mois suivant', 'M9 6l6 6-6 6')}</div>
     <div class="cw">${['lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.'].map(x => `<span>${x}</span>`).join('')}</div>
     <div class="cg">${'<span></span>'.repeat(m.lead)}${m.days.map(day).join('')}</div>
-    <div class="hours">${MM.QUICK_TIMES.map(h => `<button class="pill${h === g.time ? ' on' : ''}" data-act="cal-time" data-v="${h}" aria-pressed="${h === g.time}">${MM.timeLabel(h, true)}</button>`).join('')}${otherTimeHtml('calT', g.time)}</div>
     <div class="cf"><button class="btn" data-act="close">Annuler</button><button class="btn pri" data-act="cal-ok">Choisir ce jour</button></div></div></div>`;
 }
 
@@ -659,10 +660,9 @@ document.addEventListener('click', e => {
     case 'cal': { harvest(); const x = remOf(id); if (x) openCal(x); return paint(); }
     case 'cal-move': { const d = new Date(st.dlg.y, st.dlg.mo + +b.dataset.v, 1); st.dlg.y = d.getFullYear(); st.dlg.mo = d.getMonth(); return paint(); }
     case 'cal-day': st.dlg.date = b.dataset.v; return paint();
-    case 'cal-time': st.dlg.time = b.dataset.v; return paint();
     case 'cal-ok': {
       const g = st.dlg, x = remOf(g.id);
-      harvest(); if (x) { if (x.time !== g.time) x.touched = true; x.date = g.date; x.time = g.time; }
+      harvest(); if (x) x.date = g.date; // le calendrier ne choisit que le jour : l'heure se règle sur l'écran de la tâche
       st.dlg = null; return render();
     }
     case 'del-rem': harvest(); draft.rems = draft.rems.filter(x => x.id !== id); if (draft.open === id) draft.open = null; return render();
@@ -709,7 +709,6 @@ document.addEventListener('click', e => {
 document.addEventListener('change', e => {
   if (e.target.id === 'impFile' && e.target.files && e.target.files[0]) return readImport(e.target.files[0]);
   if (st.view === 'edit' && (e.target.matches('#rType,#rWd,#rN,#rDay,#rNth,#rTime') || /^rt-/.test(e.target.id))) { harvest(); render(); }
-  if (e.target.id === 'calT' && st.dlg && st.dlg.k === 'cal') { const v = document.getElementById('calT').value; if (v) st.dlg.time = v; paint(); }
 });
 // Gestes sur une tâche de la liste :
 // - appui long : fait apparaître « Supprimer » dans la ligne ;

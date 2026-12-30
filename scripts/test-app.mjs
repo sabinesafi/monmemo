@@ -381,7 +381,7 @@ await test('rappel : « Autre heure… » prend la valeur choisie', async () => 
   await app.press('save');
   assert.deepEqual(savedTask(app).rem.map(r => r.at), [dayAt(1, 10, 30)]);
 });
-await test('« Autre jour… » : le calendrier dit le jour de la semaine avant de valider', async () => {
+await test('« Autre jour… » : le calendrier dit le jour de la semaine et ne choisit que le jour', async () => {
   const app = await startApp();
   await newTask(app);
   const [id] = remIds(app.html());
@@ -389,18 +389,14 @@ await test('« Autre jour… » : le calendrier dit le jour de la semaine avant 
   await app.press('cal', '', id);
   await app.press('cal-day', isoDay(20));
   const title = long(20)[0].toUpperCase() + long(20).slice(1);
-  assert.ok(app.dlg().includes(`${title} à 9h00</h3>`), 'jour en toutes lettres dans la fenêtre');
-  await app.press('cal-time', '17:00');
-  assert.ok(app.dlg().includes(`${title} à 17h00</h3>`));
-  app.el('calT').value = '18:45';
-  await app.change('calT');
-  assert.ok(app.dlg().includes(`${title} à 18h45</h3>`));
+  assert.ok(app.dlg().includes(`${title}</h3>`), 'jour en toutes lettres dans la fenêtre');
+  assert.ok(!app.dlg().includes('cal-time') && !app.dlg().includes('9h00'), 'pas de choix d’heure dans le calendrier');
   assert.ok(!app.html().includes(long(20)), 'rien ne change dans la tâche avant de valider');
   await app.press('cal-ok');
   assert.equal(app.dlg(), '');
-  assert.ok(app.html().includes(`${long(20)} à 18h45`));
+  assert.ok(app.html().includes(`${long(20)} à 9h00`), 'l’heure déjà choisie est gardée');
   await app.press('save');
-  assert.deepEqual(savedTask(app).rem.map(r => r.at), [dayAt(20, 18, 45)]);
+  assert.deepEqual(savedTask(app).rem.map(r => r.at), [dayAt(20, 9)]);
 });
 await test('« Autre jour… » : « Annuler » garde le jour d’avant ; changer de mois ne choisit rien', async () => {
   const app = await startApp();

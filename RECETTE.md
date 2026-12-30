@@ -215,8 +215,8 @@ automatiquement quand l'appli est réinstallée, ou sur un nouveau téléphone.
       le bouton affiche « 10h30 » et le résumé « à 10h30 ».
 - [ ] 16.5 « Autre jour… » ouvre un calendrier **au milieu de l'écran**. Passer au mois suivant avec la flèche,
       toucher un jour : en haut de la fenêtre, le jour de la semaine et la date s'affichent en toutes lettres.
-      Les jours déjà passés sont grisés. « Autre heure… », choisir 18:45, puis « Choisir ce jour » :
-      le bouton du jour affiche la date, celui de l'heure « 18h45 », et le résumé dit les deux.
+      Les jours déjà passés sont grisés. La fenêtre ne propose **pas d'heure**. « Choisir ce jour » :
+      le bouton du jour affiche la date, l'heure choisie avant reste la même, et le résumé dit les deux.
       Rouvrir le calendrier, toucher un autre jour puis « Annuler » : rien n'a changé.
 - [ ] 16.6 « + Ajouter un autre rappel » : le premier rappel se replie en une ligne
       sur fond violet clair (« Rappel 1 : … · Modifier »), et un rappel 2 s'ouvre sur Demain 9h.
@@ -301,7 +301,7 @@ Créer une tâche « Test série » répétée tous les jours, à une heure qui 
       La cocher : le rappel suivant est à l'heure habituelle.
 - [ ] 19.10 Créer « Test hebdo », répétée chaque semaine, le jour de demain. L'ouvrir : sous la fréquence, seulement
       les heures, puis la bulle avec « Changer le jour » sous la date. L'appuyer : le calendrier s'ouvre sur le jour
-      prévu, et les jours à partir du rappel suivant sont grisés. « Annuler » ne change rien. Recommencer, choisir
+      prévu, sans choix d'heure, et les jours à partir du rappel suivant sont grisés. « Annuler » ne change rien. Recommencer, choisir
       après-demain › « Choisir ce jour » (la bulle change) › « Enregistrer » › « Toute la série » : la liste dit le
       nouveau jour après ↻.
 - [ ] 19.11 « Test hebdo » : changer seulement le titre, puis seulement la fréquence : « Enregistrer » ne pose pas de
