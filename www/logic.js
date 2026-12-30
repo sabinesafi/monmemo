@@ -518,5 +518,106 @@
     return fmt(new Date(y, mo - 1, d, 12), { weekday: 'long', day: 'numeric', month: 'long' }) + ' à ' + timeLabel(time);
   }
 
-  root.MM = { FORMAT_VERSION, MIGRATIONS, migrate, H, D, WD, DEFAULT_TIME, pad, mid, iso, hm, at, matches, occAfter, anchorFor, recLabel, norm, status, overAt, nextAt, overdueAt, markDone, skipOccurrence, sameRule, timeOn, lastDayFor, onceProblem, ruleOn, shiftSeries, changeRule, postpone, nid, desiredNotifications, syncPlan, deliveredToRemove, restorePlan, toNative, parseBackup, isValidData, readStored, backupObject, AUTO_DIR, AUTO_KEEP, autoBackupName, autoBackupList, autoBackupsToDelete, autoBackupDay, QUICK_TIMES, timeLabel, dayHeading, dayChoices, calendarMonth, defaultRem, remSummary, JOURNAL_VERSION, JOURNAL_DAYS, JOURNAL_MAX, taskKind, editParts, editPrint, editChanges, noteLine, shortTitle, SWIPE_START, SWIPE_DONE, swipeKind, swipeDone, journalEntry, journalAdd, journalRead, journalStored, journalExport, backupJournal, journalMerge };
+  // ---------- Agenda (événements lus par un lien, en lecture seule) ----------
+  // Le lien donne un fichier iCalendar (.ics). Seuls les événements ponctuels sont gardés : tout ce qui
+  // appartient à une série (RRULE, RDATE), même une séance déplacée (RECURRENCE-ID), est écarté.
+  const AGENDA_VERSION = 1;
+  const AGENDA_DAYS = 30; // jours affichés à l'avance dans la liste (choix de Sabine, 30/12)
+  const AGENDA_FRESH = H; // en dessous, l'agenda n'est pas relu quand l'appli revient à l'écran
+  const AGENDA_OLD = D;   // au-delà, la liste prévient que l'agenda n'est plus à jour
+
+  // Une adresse de fichier d'agenda : « webcal:// » vaut « https:// ». null si ce n'est pas un lien sécurisé.
+  function agendaUrl(text) {
+    const u = String(text || '').trim().replace(/^webcals?:\/\//i, 'https://');
+    return /^https:\/\/[^\s/]+\/\S+$/i.test(u) ? u : null;
+  }
+  // Heure locale d'un fuseau (« Europe/Paris ») → instant. Fuseau inconnu : celui du téléphone.
+  function zonedTime([y, mo, d, h, mi, s], zone) {
+    let f;
+    try { f = new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' }); }
+    catch (e) { return new Date(y, mo - 1, d, h, mi, s).getTime(); }
+    const want = Date.UTC(y, mo - 1, d, h, mi, s);
+    let t = want;
+    for (let i = 0; i < 2; i++) { // la 2e fois corrige le décalage autour d'un changement d'heure
+      const p = {};
+      for (const x of f.formatToParts(t)) p[x.type] = +x.value;
+      t += want - Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
+    }
+    return t;
+  }
+  // Valeur d'une date iCalendar : 20270105 (journée), 20270105T093000Z (UTC) ou 20270105T103000 (fuseau TZID).
+  function icsDate({ value, params }) {
+    const m = /^(\d{4})(\d\d)(\d\d)(?:T(\d\d)(\d\d)(\d\d)(Z)?)?$/.exec(value.trim());
+    if (!m) return null;
+    const p = m.slice(1, 7).map(x => +(x || 0));
+    if (m[4] === undefined) return { t: new Date(p[0], p[1] - 1, p[2]).getTime(), allDay: true };
+    const zone = m[7] ? 'UTC' : (/(?:^|;)TZID="?([^;"]+)/i.exec(params) || [])[1];
+    return { t: zone ? zonedTime(p, zone) : new Date(p[0], p[1] - 1, p[2], p[3], p[4], p[5]).getTime(), allDay: false };
+  }
+  // Fin donnée par une durée (« P1D », « PT1H30M »).
+  function icsAfter(start, value) {
+    const m = /^\+?P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/.exec(value.trim());
+    if (!m) return start;
+    const [w, d, h, mi, s] = m.slice(1).map(x => +(x || 0)), e = new Date(start);
+    e.setDate(e.getDate() + 7 * w + d);
+    return e.getTime() + h * H + mi * MIN + s * 1000;
+  }
+  const icsText = s => s.replace(/\\([\\;,nN])/g, (_, c) => /n/i.test(c) ? ' ' : c).replace(/\s+/g, ' ').trim();
+  // Événements ponctuels d'un fichier iCalendar, par date : { id, title, place, start, end, allDay }.
+  // end est exclu (une journée entière finit à minuit le lendemain). null si ce n'est pas un agenda complet.
+  function parseIcs(text) {
+    const lines = String(text || '').replace(/^\uFEFF/, '').replace(/\r?\n[ \t]/g, '').split(/\r?\n/).filter(l => l.trim());
+    if (!lines.length || !/^BEGIN:VCALENDAR\s*$/i.test(lines[0]) || !/^END:VCALENDAR\s*$/i.test(lines[lines.length - 1])) return null;
+    const out = [];
+    let ev = null, inner = 0; // inner : dans un bloc interne à l'événement (une alarme), à ignorer
+    for (const line of lines) {
+      const m = /^([\w-]+)((?:;[^:;=]+=(?:"[^"]*"|[^":;]*))*):(.*)$/.exec(line);
+      if (!m) continue;
+      const name = m[1].toUpperCase(), kind = m[3].trim().toUpperCase();
+      if (name === 'BEGIN' && kind === 'VEVENT') { ev = {}; inner = 0; }
+      else if (!ev) continue;
+      else if (name === 'BEGIN') inner++;
+      else if (name === 'END' && kind !== 'VEVENT') inner--;
+      else if (name === 'END') { out.push(ev); ev = null; }
+      else if (!inner && !ev[name]) ev[name] = { value: m[3], params: m[2] };
+    }
+    const single = e => !e.RRULE && !e.RDATE && !e['RECURRENCE-ID'] && !(e.STATUS && /^cancelled$/i.test(e.STATUS.value.trim()));
+    return out.filter(e => e.DTSTART && single(e)).map(e => {
+      const s = icsDate(e.DTSTART), end = e.DTEND && icsDate(e.DTEND);
+      if (!s) return null;
+      const to = end ? end.t : e.DURATION ? icsAfter(s.t, e.DURATION.value) : s.t;
+      return {
+        id: e.UID ? e.UID.value.trim() : 'sans-id-' + s.t,
+        title: icsText((e.SUMMARY || { value: '' }).value) || '(sans titre)',
+        place: icsText((e.LOCATION || { value: '' }).value),
+        start: s.t, end: s.allDay ? Math.max(to, at(s.t, 1, 0)) : Math.max(to, s.t), allDay: s.allDay,
+      };
+    }).filter(Boolean).sort((a, b) => a.start - b.start);
+  }
+  // L'agenda gardé dans le téléphone : { version, url, readAt, events }. null s'il n'y en a pas ou s'il est illisible.
+  function agendaRead(raw) {
+    let o;
+    try { o = JSON.parse(raw); } catch (e) { return null; }
+    return o && o.version === AGENDA_VERSION && typeof o.url === 'string' && Number.isFinite(o.readAt) && Array.isArray(o.events) ? o : null;
+  }
+  // Ce qui est gardé après une lecture : les événements terminés sont oubliés.
+  const agendaKeep = (url, events, now) => ({ version: AGENDA_VERSION, url, readAt: now, events: events.filter(e => Math.max(e.end, e.start + 1) > now) });
+  // Événements à montrer dans la liste, avec leur place (at) : un événement déjà commencé un autre jour est
+  // rangé au début d'aujourd'hui. Un événement terminé n'apparaît plus.
+  function agendaItems(events, now) {
+    const lim = at(now, AGENDA_DAYS + 1, 0);
+    return events.filter(e => Math.max(e.end, e.start + 1) > now && e.start < lim).map(e => ({ ...e, at: Math.max(e.start, mid(now)) }));
+  }
+  // « 10:30 – 11:15 », « Toute la journée », « Jusqu'au sam. 9 janv. » : lu sous le titre du jour.
+  function eventWhen(e, now) {
+    const last = Math.max(e.start, e.end - 1), day = // une fin à minuit appartient à la veille
+      fmt(last, { weekday: 'short', day: 'numeric', month: 'short' });
+    const today = mid(last) === mid(Math.max(e.start, mid(now))); // finit le jour où il est affiché
+    if (e.allDay) return today ? 'Toute la journée' : "Jusqu'au " + day;
+    const begun = e.start < mid(now); // commencé un autre jour
+    if (today) return begun ? "Jusqu'à " + hm(e.end) : e.end > e.start ? hm(e.start) + ' – ' + hm(e.end) : hm(e.start);
+    return (begun ? "Jusqu'au " : hm(e.start) + " jusqu'au ") + day + ' ' + hm(e.end);
+  }
+
+  root.MM = { AGENDA_FRESH, AGENDA_OLD, agendaUrl, parseIcs, agendaRead, agendaKeep, agendaItems, eventWhen, FORMAT_VERSION, MIGRATIONS, migrate, H, D, WD, DEFAULT_TIME, pad, mid, iso, hm, at, matches, occAfter, anchorFor, recLabel, norm, status, overAt, nextAt, overdueAt, markDone, skipOccurrence, sameRule, timeOn, lastDayFor, onceProblem, ruleOn, shiftSeries, changeRule, postpone, nid, desiredNotifications, syncPlan, deliveredToRemove, restorePlan, toNative, parseBackup, isValidData, readStored, backupObject, AUTO_DIR, AUTO_KEEP, autoBackupName, autoBackupList, autoBackupsToDelete, autoBackupDay, QUICK_TIMES, timeLabel, dayHeading, dayChoices, calendarMonth, defaultRem, remSummary, JOURNAL_VERSION, JOURNAL_DAYS, JOURNAL_MAX, taskKind, editParts, editPrint, editChanges, noteLine, shortTitle, SWIPE_START, SWIPE_DONE, swipeKind, swipeDone, journalEntry, journalAdd, journalRead, journalStored, journalExport, backupJournal, journalMerge };
 })(typeof window !== 'undefined' ? window : globalThis);
