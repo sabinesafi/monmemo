@@ -175,6 +175,26 @@ test('volet : retire les notifications des tâches faites, supprimées ou report
   const delivered = [10, 11, 12, 13, 99].map(id => ({ id }));
   assert.deepEqual([...MM.deliveredToRemove(delivered, tasks, nmap, now)], [11, 12, 13]);
 });
+test('volet : ce qui est remis après avoir été effacé par Android', () => {
+  const now = T('2026-12-08T10:00'), t9 = T('2026-12-08T09:00'), t8 = T('2026-12-08T08:00');
+  const once = (id, ...times) => ({ id, title: id, done: false, rec: null, rem: times.map((at, i) => ({ id: 'r' + i, at })) });
+  const card = (id, taskId, at) => ({ id, extra: { k: 't', taskId, at } });
+  const plan = (tasks, arrived, delivered = [], nmap = {}, all = false) => MM.restorePlan(tasks, arrived, delivered, nmap, now, all);
+  const ids = p => [...p.show].map(w => w.taskId);
+  assert.deepEqual(ids(plan([once('a', t9), once('balayee', t9)], [card(1, 'a', t9)])), ['a']);
+  assert.deepEqual(ids(plan([once('a', t9), once('balayee', t9)], [card(1, 'a', t9)], [], {}, true)), ['a', 'balayee']);
+  assert.deepEqual(ids(plan([once('a', t9)], [card(1, 'a', t9)], [{ id: 1 }], { 1: 'a' }, true)), [], 'encore affichée');
+  const two = plan([once('a', t8, t9)], [card(1, 'a', t8), card(2, 'a', t9)]);
+  assert.deepEqual([...two.show].map(w => w.at), [t9], 'une par tâche, le dernier rappel manqué');
+  const old = plan([{ ...once('faite', t9), done: true }, once('reportee', T('2026-12-09T09:00'))], [card(1, 'faite', t9), card(2, 'reportee', t9), { id: 3, extra: { k: 'recap', at: t9 } }], [], {}, true);
+  assert.deepEqual(ids(old), [], 'ni faite, ni reportée, ni récap');
+  assert.deepEqual([...old.forget], [1, 2, 3], 'fiches périmées oubliées');
+  const justNow = now - 30e3;
+  const arriving = plan([once('a', justNow)], [card(1, 'a', justNow)], [], {}, true);
+  assert.deepEqual([ids(arriving), [...arriving.forget]], [[], []], 'en train d’arriver : on n’y touche pas');
+  const daily = { id: 'q', title: 'q', done: false, rem: [], rec: { type: 'daily', time: '09:00' }, base: t9, next: t9 };
+  assert.deepEqual(ids(plan([daily], [card(1, 'q', t9)])), ['q'], 'tâche répétée');
+});
 test('notification du téléphone : boutons sur les rappels de tâche, pas sur le récap', () => {
   const at = T('2026-12-09T09:00');
   const t = MM.toNative({ kind: 't', id: 1, taskId: 'a', at, title: 'Pain', body: 'Complet' }, 'rappels');

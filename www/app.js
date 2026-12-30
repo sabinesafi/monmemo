@@ -13,7 +13,10 @@ const KEY_BAD = 'monmemo-illisible'; // copie des données illisibles, gardée �
 const KEY_PREV = 'monmemo-avant-migration'; // copie des données telles qu'avant la dernière migration
 const KEY_JOURNAL = 'monmemo-journal'; // journal des actions, à part des tâches (voir MM.journalEntry)
 const KEY_JOURNAL_BAD = 'monmemo-journal-illisible';
+const KEY_INSTALL = 'monmemo-installation'; // version installée lors du dernier retour des notifications (voir restoreShade)
+const INSTALL = window.MM_INSTALL || null; // change à chaque « npm run android:sync » (scripts/copy-libs.mjs)
 const CHANNEL = 'rappels';
+const CHANNEL_BACK = 'rappels-remis';
 
 const now = () => Date.now();
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -135,7 +138,9 @@ async function writeAutoBackup(t, json) {
 function commit() { data.tasks.forEach(t => MM.norm(t, now())); persist(); scheduleSync(); render(); }
 
 // ---------- Rappels : réconciliation avec ce qui est programmé dans le téléphone ----------
+const SHADE_RECHECK = 5000; // ms
 let syncChain = Promise.resolve();
+let reprogramAll = false; // au lancement, voir doSync
 // Si la mise à jour des rappels échoue, un bandeau le dit (st.syncFailed) au lieu de se taire.
 function scheduleSync() {
   syncChain = syncChain.then(doSync)
@@ -155,20 +160,38 @@ async function doSync() {
   const want = MM.desiredNotifications(data.tasks, t0);
   const pend = (await LN.getPending()).notifications || [];
   const plan = MM.syncPlan(want, pend, t0);
+  // Après un arrêt forcé, Android a oublié les rappels à venir mais getPending les annonce toujours.
+  if (reprogramAll) plan.add = want;
   if (plan.cancel.length) await LN.cancel({ notifications: plan.cancel.map(id => ({ id })) });
   if (plan.add.length) {
     const r = await LN.schedule({ notifications: plan.add.map(w => MM.toNative(w, CHANNEL)) });
     if (r && r.warning) { st.exactOff = true; render(); }
   }
+  reprogramAll = false;
   for (const w of want) if (w.taskId) data.nmap[w.id] = w.taskId;
   try {
     const del = (await LN.getDeliveredNotifications()).notifications || [];
     const rm = MM.deliveredToRemove(del, data.tasks, data.nmap, t0);
     if (rm.length) await LN.removeDeliveredNotificationsById({ ids: rm });
-    const keep = new Set([...want.map(w => w.id), ...del.map(n => n.id)]);
+    const back = await restoreShade(del.filter(n => !rm.includes(n.id)), t0);
+    const keep = new Set([...want, ...del, ...back].map(n => n.id));
     for (const k of Object.keys(data.nmap)) if (!keep.has(Number(k))) delete data.nmap[k];
   } catch (e) { console.warn('delivered', e); }
   await persist();
+}
+
+// Remet dans le volet les notifications effacées par Android (MM.restorePlan). Renvoie celles remises.
+async function restoreShade(delivered, t0) {
+  const updated = !!INSTALL && !!Pref && (await Pref.get({ key: KEY_INSTALL })).value !== INSTALL;
+  const arrived = (await LN.getAll({ state: 'TRIGGERED' })).notifications || [];
+  const { show, forget } = MM.restorePlan(data.tasks, arrived, delivered, data.nmap, t0, updated);
+  if (forget.length) await LN.removeDeliveredNotificationsById({ ids: forget });
+  // Heure passée : le téléphone affiche la notification tout de suite. isExactNotification : ne pas demander
+  // l'autorisation des alarmes exactes, inutile ici.
+  if (show.length) await LN.schedule({ notifications: show.map(w => ({ ...MM.toNative(w, CHANNEL_BACK), isExactNotification: false })) });
+  for (const w of show) data.nmap[w.id] = w.taskId;
+  if (updated) await Pref.set({ key: KEY_INSTALL, value: INSTALL });
+  return show;
 }
 
 async function checkPerms(ask) {
@@ -188,6 +211,8 @@ async function checkPerms(ask) {
 async function createChannel() {
   try {
     await LN.createChannel({ id: CHANNEL, name: 'Rappels', description: 'Rappels de MonMémo, en bandeau et sans son', importance: 4, sound: 'silence.wav', vibration: false, visibility: 1 });
+    // Notifications remises après une mise à jour : sans bandeau (importance 3), pour ne pas en voir défiler une par tâche.
+    await LN.createChannel({ id: CHANNEL_BACK, name: 'Rappels remis après une mise à jour', description: 'Rappels en attente remis dans le volet, sans bandeau ni son', importance: 3, sound: 'silence.wav', vibration: false, visibility: 1 });
     await LN.registerActionTypes({ types: [{ id: 'rappel', actions: [{ id: 'fait', title: 'Fait' }, { id: 'plus1h', title: '+1h' }, { id: 'demain', title: 'Demain' }] }] });
     st.channelFailed = false;
   } catch (e) { console.error('setup', e); st.channelFailed = true; }
@@ -808,6 +833,9 @@ window.addEventListener('unhandledrejection', e => unexpected(e.reason));
   await setupNative();
   render();
   await checkPerms(true);
+  reprogramAll = !st.exactOff; // sans cette autorisation, programmer ouvre le réglage du téléphone : pas à chaque lancement
   scheduleSync();
+  // Android peut vider le volet juste après le lancement qui suit une mise à jour : on revérifie.
+  setTimeout(scheduleSync, SHADE_RECHECK);
 })();
 }

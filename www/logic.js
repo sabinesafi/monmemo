@@ -157,6 +157,12 @@
     return (h >>> 1) || 1;
   }
 
+  // Notification d'un rappel de tâche. r : le rappel visé, pour une tâche à une date (sans objet si elle se répète).
+  function taskNotification(t, when, r) {
+    const key = t.rec ? `t|${t.id}|${when}|${t.title}` : `t|${t.id}|${r.id}|${when}|${t.title}`;
+    return { kind: 't', taskId: t.id, at: when, title: t.title, body: t.note || (t.rec ? recLabel(t.rec) : ''), id: nid(key) };
+  }
+
   // Liste des notifications qui devraient être programmées à partir de maintenant.
   function desiredNotifications(tasks, now) {
     const out = [];
@@ -167,9 +173,9 @@
         if (t.next > now) times.push(t.next);
         let n = occAfter(t.rec, t.base), lim = now + REC_MAX_DAYS * D;
         while (n && n <= lim && times.length < REC_MAX_OCC) { if (n > now && !times.includes(n)) times.push(n); n = occAfter(t.rec, n); }
-        for (const x of times) out.push({ kind: 't', taskId: t.id, at: x, title: t.title, body: t.note || recLabel(t.rec), id: nid(`t|${t.id}|${x}|${t.title}`) });
+        for (const x of times) out.push(taskNotification(t, x));
       } else {
-        for (const r of t.rem) if (r.at > now) out.push({ kind: 't', taskId: t.id, at: r.at, title: t.title, body: t.note || '', id: nid(`t|${t.id}|${r.id}|${r.at}|${t.title}`) });
+        for (const r of t.rem) if (r.at > now) out.push(taskNotification(t, r.at, r));
       }
     }
     for (let d = 0; d <= RECAP_DAYS; d++) {
@@ -217,6 +223,27 @@
       if (!t || t.done || status(t, now) !== 'over') ids.push(n.id);
     }
     return ids;
+  }
+
+  // Notifications à remettre dans le volet. Android le vide à chaque mise à jour de l'appli et à chaque redémarrage.
+  // arrived : rappels déjà arrivés dont le téléphone garde la fiche (elle disparaît si on balaie ou touche la
+  // notification) ; delivered : notifications affichées. Une fiche sans notification affichée = effacée par Android.
+  // all (après une mise à jour) : toutes les tâches en attente, même balayées (choix de Sabine) ; sinon, seulement
+  // les effacées. Une notification par tâche, celle du dernier rappel manqué. show : à afficher ; forget : fiches périmées.
+  const ARRIVAL_DELAY = 2 * 60e3; // un rappel plus récent est peut-être encore en train d'arriver : on n'y touche pas
+  function restorePlan(tasks, arrived, delivered, nmap, now, all) {
+    const shown = new Set(delivered.map(n => n.id)), shownTasks = new Set(delivered.map(n => nmap[n.id]));
+    const settled = when => when <= now - ARRIVAL_DELAY;
+    const erased = arrived.filter(n => n.extra && settled(n.extra.at) && !shown.has(n.id));
+    const show = [];
+    for (const t of tasks) {
+      if (status(t, now) !== 'over' || shownTasks.has(t.id)) continue;
+      const r = t.rec ? null : t.rem.filter(x => x.at <= now).reduce((a, b) => b.at > a.at ? b : a);
+      const w = taskNotification(t, r ? r.at : t.next, r);
+      if (settled(w.at) && (all || erased.some(n => n.extra.taskId === t.id && n.extra.at === w.at))) show.push(w);
+    }
+    const back = new Set(show.map(w => w.id));
+    return { show, forget: erased.filter(n => !back.has(n.id)).map(n => n.id) };
   }
 
   // Notification voulue → ce qu'attend le plugin de notifications du téléphone.
@@ -491,5 +518,5 @@
     return fmt(new Date(y, mo - 1, d, 12), { weekday: 'long', day: 'numeric', month: 'long' }) + ' à ' + timeLabel(time);
   }
 
-  root.MM = { FORMAT_VERSION, MIGRATIONS, migrate, H, D, WD, DEFAULT_TIME, pad, mid, iso, hm, at, matches, occAfter, anchorFor, recLabel, norm, status, overAt, nextAt, overdueAt, markDone, skipOccurrence, sameRule, timeOn, lastDayFor, onceProblem, ruleOn, shiftSeries, changeRule, postpone, nid, desiredNotifications, syncPlan, deliveredToRemove, toNative, parseBackup, isValidData, readStored, backupObject, AUTO_DIR, AUTO_KEEP, autoBackupName, autoBackupList, autoBackupsToDelete, autoBackupDay, QUICK_TIMES, timeLabel, dayHeading, dayChoices, calendarMonth, defaultRem, remSummary, JOURNAL_VERSION, JOURNAL_DAYS, JOURNAL_MAX, taskKind, editParts, editPrint, editChanges, noteLine, shortTitle, SWIPE_START, SWIPE_DONE, swipeKind, swipeDone, journalEntry, journalAdd, journalRead, journalStored, journalExport, backupJournal, journalMerge };
+  root.MM = { FORMAT_VERSION, MIGRATIONS, migrate, H, D, WD, DEFAULT_TIME, pad, mid, iso, hm, at, matches, occAfter, anchorFor, recLabel, norm, status, overAt, nextAt, overdueAt, markDone, skipOccurrence, sameRule, timeOn, lastDayFor, onceProblem, ruleOn, shiftSeries, changeRule, postpone, nid, desiredNotifications, syncPlan, deliveredToRemove, restorePlan, toNative, parseBackup, isValidData, readStored, backupObject, AUTO_DIR, AUTO_KEEP, autoBackupName, autoBackupList, autoBackupsToDelete, autoBackupDay, QUICK_TIMES, timeLabel, dayHeading, dayChoices, calendarMonth, defaultRem, remSummary, JOURNAL_VERSION, JOURNAL_DAYS, JOURNAL_MAX, taskKind, editParts, editPrint, editChanges, noteLine, shortTitle, SWIPE_START, SWIPE_DONE, swipeKind, swipeDone, journalEntry, journalAdd, journalRead, journalStored, journalExport, backupJournal, journalMerge };
 })(typeof window !== 'undefined' ? window : globalThis);
