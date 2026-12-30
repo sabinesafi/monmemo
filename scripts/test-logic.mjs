@@ -628,6 +628,15 @@ test('agenda : lignes coupées en deux et alarmes de l’événement', () => {
   assert.equal(e.title, 'Visite du garage');
   assert.equal(e.end, e.start);
 });
+test('agenda : fichier tel que Proton l’écrit, avec la description du fuseau (elle a ses propres RRULE et DTSTART)', () => {
+  const zone = ['BEGIN:VTIMEZONE', 'TZID:Europe/Paris', 'BEGIN:STANDARD', 'DTSTART:19701025T030000', 'RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU', 'END:STANDARD', 'END:VTIMEZONE'];
+  const text = ics(
+    ['UID:a@exemple', PARIS + '20270105T140000', 'DTEND;TZID=Europe/Paris:20270105T150000', 'SEQUENCE:0', 'STATUS:CONFIRMED', 'SUMMARY:Dentiste'],
+    ['UID:y@exemple', PARIS + '20270107T180000', 'RRULE:FREQ=WEEKLY', 'STATUS:CONFIRMED', 'SUMMARY:Yoga'],
+    ['UID:y@exemple', PARIS + '20270114T190000', 'SEQUENCE:1', 'RECURRENCE-ID;TZID=Europe/Paris:20270114T180000', 'STATUS:CONFIRMED', 'SUMMARY:Yoga'],
+  ).replace('VERSION:2.0', ['VERSION:2.0', 'X-WR-TIMEZONE:Europe/Paris', 'REFRESH-INTERVAL;VALUE=DURATION:PT240M', ...zone].join('\r\n'));
+  assert.deepEqual(plain(MM.parseIcs(text).map(e => [e.title, e.start])), [['Dentiste', T('2027-01-05T14:00')]]);
+});
 test('agenda : ce qui n’est pas un agenda complet est refusé, un agenda vide est accepté', () => {
   for (const bad of ['', null, '<html></html>', '{"Error":"x"}', ics(['UID:a', PARIS + '20270107T100000']).slice(0, -20)]) assert.equal(MM.parseIcs(bad), null);
   assert.deepEqual(plain(MM.parseIcs(ics())), []);
