@@ -482,6 +482,15 @@
     const [h, m] = (time || DEFAULT_TIME).split(':');
     return +h + 'h' + (short && m === '00' ? '' : m);
   }
+  // Titre d'un jour dans la liste « À venir » (choix de Sabine, 30/12) : [« Demain », « mercredi 31 décembre »],
+  // ou [« Vendredi », « 2 janvier »] au-delà de demain, pour ne pas écrire deux fois le jour de la semaine.
+  function dayHeading(t, now) {
+    const k = Math.round((mid(t) - mid(now)) / D);
+    const full = fmt(t, { weekday: 'long', day: 'numeric', month: 'long' }), date = fmt(t, { day: 'numeric', month: 'long' });
+    if (k === 0) return ["Aujourd'hui", full];
+    if (k === 1) return ['Demain', full];
+    return [cap(fmt(t, { weekday: 'long' })), date];
+  }
   // Les jours proposés en boutons : { date: 'AAAA-MM-JJ', label: « Demain », sub: « jeu. 17 » }.
   function dayChoices(now) {
     return Array.from({ length: QUICK_DAYS }, (_, i) => {
@@ -509,5 +518,5 @@
     return fmt(new Date(y, mo - 1, d, 12), { weekday: 'long', day: 'numeric', month: 'long' }) + ' à ' + timeLabel(time);
   }
 
-  root.MM = { FORMAT_VERSION, MIGRATIONS, migrate, H, D, WD, DEFAULT_TIME, pad, mid, iso, hm, at, matches, occAfter, anchorFor, recLabel, norm, status, overAt, nextAt, overdueAt, markDone, skipOccurrence, sameRule, timeOn, lastDayFor, onceProblem, ruleOn, shiftSeries, changeRule, postpone, nid, desiredNotifications, syncPlan, deliveredToRemove, restorePlan, toNative, parseBackup, isValidData, readStored, backupObject, AUTO_DIR, AUTO_KEEP, autoBackupName, autoBackupList, autoBackupsToDelete, autoBackupDay, QUICK_TIMES, timeLabel, dayChoices, calendarMonth, defaultRem, remSummary, JOURNAL_VERSION, JOURNAL_DAYS, JOURNAL_MAX, taskKind, editParts, editPrint, editChanges, noteLine, shortTitle, SWIPE_START, SWIPE_DONE, swipeKind, swipeDone, journalEntry, journalAdd, journalRead, journalStored, journalExport, backupJournal, journalMerge };
+  root.MM = { FORMAT_VERSION, MIGRATIONS, migrate, H, D, WD, DEFAULT_TIME, pad, mid, iso, hm, at, matches, occAfter, anchorFor, recLabel, norm, status, overAt, nextAt, overdueAt, markDone, skipOccurrence, sameRule, timeOn, lastDayFor, onceProblem, ruleOn, shiftSeries, changeRule, postpone, nid, desiredNotifications, syncPlan, deliveredToRemove, restorePlan, toNative, parseBackup, isValidData, readStored, backupObject, AUTO_DIR, AUTO_KEEP, autoBackupName, autoBackupList, autoBackupsToDelete, autoBackupDay, QUICK_TIMES, timeLabel, dayHeading, dayChoices, calendarMonth, defaultRem, remSummary, JOURNAL_VERSION, JOURNAL_DAYS, JOURNAL_MAX, taskKind, editParts, editPrint, editChanges, noteLine, shortTitle, SWIPE_START, SWIPE_DONE, swipeKind, swipeDone, journalEntry, journalAdd, journalRead, journalStored, journalExport, backupJournal, journalMerge };
 })(typeof window !== 'undefined' ? window : globalThis);
