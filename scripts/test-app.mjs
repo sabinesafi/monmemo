@@ -17,8 +17,10 @@ const tick = () => new Promise(r => setTimeout(r, 20));
 // locked : fichiers de Documents/ créés par une installation précédente de l'appli (écriture et suppression refusées).
 // journal : texte enregistré sous la clé « monmemo-journal ».
 // at : heure du téléphone au démarrage (sinon l'heure réelle), que setClock change ensuite.
+// installed : repère de l'installation en cours (window.MM_INSTALL). exact : autorisation des alarmes exactes.
+// before : autres textes enregistrés dans le téléphone (clé → texte).
 // slowFirstJournalWrite : la première écriture du journal met plus de temps que les suivantes.
-async function startApp({ stored = null, getFails = false, pending = [], delivered = [], fail = {}, format = null, docs = {}, locked = [], journal = null, slowFirstJournalWrite = false, at = null } = {}) {
+async function startApp({ stored = null, getFails = false, pending = [], delivered = [], fail = {}, format = null, docs = {}, locked = [], journal = null, slowFirstJournalWrite = false, at = null, installed = null, exact = 'granted', before = {} } = {}) {
   let clock = at;
   class PhoneDate extends Date {
     constructor(...a) { if (a.length || clock == null) super(...a); else super(clock); }
@@ -28,6 +30,7 @@ async function startApp({ stored = null, getFails = false, pending = [], deliver
   const log = { set: [], cancel: [], schedule: [], removed: [], scroll: [] };
   const store = new Map(stored == null ? [] : [['monmemo', stored]]);
   if (journal != null) store.set('monmemo-journal', journal);
+  for (const [k, v] of Object.entries(before)) store.set(k, v);
   const notifListeners = {};
   const Preferences = {
     async get({ key }) { if (getFails) throw new Error('lecture'); return { value: store.has(key) ? store.get(key) : null }; },
@@ -39,13 +42,14 @@ async function startApp({ stored = null, getFails = false, pending = [], deliver
   const LocalNotifications = {
     async getPending() { return { notifications: [...phone.values()] }; },
     async cancel({ notifications }) { log.cancel.push(...notifications); notifications.forEach(n => phone.delete(n.id)); },
-    async schedule({ notifications }) { if (fail.schedule) throw new Error('programmation'); log.schedule.push(...notifications); notifications.forEach(n => phone.set(n.id, n)); return {}; },
+    async schedule({ notifications }) { if (fail.schedule) throw new Error('programmation'); log.schedule.push(...notifications); notifications.forEach(n => { phone.set(n.id, n); if (n.schedule.at <= PhoneDate.now()) delivered.push({ id: n.id }); }); return {}; },
+    async getAll({ state }) { assert.equal(state, 'TRIGGERED'); return { notifications: [...phone.values()].filter(n => n.extra && n.extra.at <= PhoneDate.now()) }; },
     async getDeliveredNotifications() { return { notifications: delivered }; },
-    async removeDeliveredNotificationsById({ ids }) { log.removed.push(...ids); },
+    async removeDeliveredNotificationsById({ ids }) { log.removed.push(...ids); ids.forEach(id => { phone.delete(id); delivered = delivered.filter(n => n.id !== id); }); },
     async checkPermissions() { return { display: 'granted' }; },
     async requestPermissions() { return { display: 'granted' }; },
-    async checkExactNotificationSetting() { return { exact_alarm: 'granted' }; },
-    async createChannel() { if (fail.channel) throw new Error('canal'); log.channel = (log.channel || 0) + 1; },
+    async checkExactNotificationSetting() { return { exact_alarm: exact }; },
+    async createChannel({ id }) { if (fail.channel) throw new Error('canal'); if (id === 'rappels') log.channel = (log.channel || 0) + 1; },
     async registerActionTypes() {}, addListener(type, fn) { notifListeners[type] = fn; },
   };
   const App = { addListener() {}, async minimizeApp() {} };
@@ -65,7 +69,7 @@ async function startApp({ stored = null, getFails = false, pending = [], deliver
     console: { log() {}, warn() {}, error() {} },
     setTimeout: (fn, ms) => timers.push({ fn, ms }), clearTimeout: id => { if (timers[id - 1]) timers[id - 1].cleared = true; }, setInterval: () => 0,
     scrollY: 0, scrollTo: (x, y) => { log.scroll.push(y); ctx.scrollY = y; },
-    Capacitor: { isNativePlatform: () => true },
+    Capacitor: { isNativePlatform: () => true }, MM_INSTALL: installed,
     capacitorPreferences: { Preferences },
     capacitorLocalNotifications: { LocalNotifications },
     capacitorApp: { App },
@@ -127,7 +131,8 @@ async function startApp({ stored = null, getFails = false, pending = [], deliver
   const journalEntries = () => JSON.parse(store.get('monmemo-journal')).entries;
   // Rappels de tâche programmés dans le téléphone : [identifiant, « 2027-01-04 09:00 »], par date.
   const reminders = () => [...phone.values()].filter(n => n.extra && n.extra.k === 't').sort((a, b) => a.schedule.at - b.schedule.at).map(n => [n.id, local(n.schedule.at)]);
-  return { reminders, setClock: t => { clock = t; }, log, store, notif, journalEntries, documents, importBackup, press, check, resizeView, handlersChange, fail, winHandlers, el, pointer, rowOf, runTimer, waiting, change, html: () => el('view').innerHTML + el('toast').innerHTML, dlg: () => el('dlg').innerHTML, scrollY: () => ctx.scrollY, setScroll: y => { ctx.scrollY = y; } };
+  const clearShade = () => { delivered = []; }; // Android vide le volet, les fiches restent
+  return { clearShade, reminders, setClock: t => { clock = t; }, log, store, notif, journalEntries, documents, importBackup, press, check, resizeView, handlersChange, fail, winHandlers, el, pointer, rowOf, runTimer, waiting, change, html: () => el('view').innerHTML + el('toast').innerHTML, dlg: () => el('dlg').innerHTML, scrollY: () => ctx.scrollY, setScroll: y => { ctx.scrollY = y; } };
 }
 
 let n = 0;
@@ -1070,6 +1075,59 @@ await test('page : l’en-tête figé et le texte qui défile restent hors des b
   assert.ok(/\.bar\{[^}]*position:sticky;top:var\(--st\)/.test(css), 'en-tête figé sous la barre de l’heure');
   assert.ok(/body::before\{[^}]*top:0;[^}]*height:var\(--st\);background:var\(--bg\)/.test(css), 'bande opaque en haut');
   assert.ok(/body::after\{[^}]*bottom:0;[^}]*height:var\(--sb\);background:var\(--bg\)/.test(css), 'bande opaque en bas');
+});
+
+// Volet vidé par Android : 4 tâches en attente, celle de « Banque » a été balayée (plus de fiche dans le téléphone).
+const M10 = new Date('2027-01-04T10:00').getTime(), HOUR = 36e5;
+const waitingTask = (id, title, when) => ({ id, title, note: '', done: false, rec: null, rem: [{ id: 'r' + id, at: when }] });
+const record = (id, taskId, when) => ({ id, extra: { k: 't', taskId, at: when }, schedule: { at: new Date(when) } });
+const shadeCase = (o = {}) => startApp({
+  at: M10, installed: 'v2',
+  stored: JSON.stringify({ version: 1, tasks: [waitingTask('p', 'Pain', M10 - HOUR), waitingTask('b', 'Banque', M10 - HOUR), waitingTask('f', 'Futur', M10 + HOUR)], nmap: {} }),
+  pending: [record(501, 'p', M10 - HOUR)], ...o,
+});
+const back = app => app.log.schedule.filter(n => n.channelId === 'rappels-remis').map(n => n.title);
+await test('mise à jour : les tâches en attente retrouvent leur notification, même balayées, une seule fois', async () => {
+  // Bug : Android vide le volet à chaque mise à jour de l'appli, et rien ne remettait les notifications.
+  const app = await shadeCase();
+  assert.deepEqual(back(app), ['Pain', 'Banque']);
+  const pain = app.log.schedule.find(n => n.title === 'Pain');
+  assert.equal(pain.actionTypeId, 'rappel', 'avec les boutons Fait / +1h / Demain');
+  assert.equal(pain.isExactNotification, false, 'sans ouvrir le réglage des alarmes exactes');
+  app.runTimer(5000);
+  for (let i = 0; i < 5; i++) await tick();
+  assert.deepEqual(back(app), ['Pain', 'Banque'], 'rien de plus à la vérification suivante');
+  assert.equal(app.store.get('monmemo-installation'), 'v2');
+});
+await test('mise à jour : le volet vidé juste après le lancement est rempli à la vérification suivante', async () => {
+  const app = await shadeCase();
+  app.clearShade();
+  app.runTimer(5000);
+  for (let i = 0; i < 5; i++) await tick();
+  assert.deepEqual(back(app), ['Pain', 'Banque', 'Pain', 'Banque']);
+});
+await test('sans mise à jour (redémarrage) : seules les notifications effacées par Android reviennent, pas les balayées', async () => {
+  const app = await shadeCase({ before: { 'monmemo-installation': 'v2' } });
+  assert.deepEqual(back(app), ['Pain']);
+});
+await test('sans mise à jour et volet intact : rien ne revient', async () => {
+  const app = await shadeCase({ before: { 'monmemo-installation': 'v2' }, delivered: [{ id: 501 }] });
+  assert.deepEqual(back(app), []);
+});
+await test('cocher une tâche dont la notification a été remise la retire du volet', async () => {
+  const app = await shadeCase();
+  const id = app.log.schedule.find(n => n.title === 'Banque').id;
+  await app.press('check', undefined, 'b');
+  assert.ok(app.log.removed.includes(id));
+});
+await test('lancement : les rappels à venir sont reprogrammés, même annoncés par le téléphone', async () => {
+  // Après un arrêt forcé, Android oublie les alarmes mais le plugin annonce toujours les rappels.
+  const first = await shadeCase();
+  const [id] = first.reminders().find(([, when]) => when === '2027-01-04 11:00');
+  const futur = o => shadeCase({ pending: [record(id, 'f', M10 + HOUR)], ...o });
+  const programmed = app => app.log.schedule.filter(n => n.id === id).length;
+  assert.equal(programmed(await futur()), 1);
+  assert.equal(programmed(await futur({ exact: 'denied' })), 0, 'sans alarmes exactes, programmer ouvrirait le réglage à chaque lancement');
 });
 
 console.log(`\n${n} tests réussis`);
