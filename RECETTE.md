@@ -299,13 +299,21 @@ Créer une tâche « Test série » répétée tous les jours, à une heure qui 
       dans la liste, le rappel d'aujourd'hui a la nouvelle heure. « Annuler » le remet. Recommencer sans annuler,
       puis rouvrir : une phrase « Reporté cette fois. D'habitude : … » rappelle l'heure de la série.
       La cocher : le rappel suivant est à l'heure habituelle.
-- [ ] 19.10 Créer « Test hebdo », répétée chaque semaine, le jour de demain. L'ouvrir : « Jour du prochain rappel » et
-      « Heure ». Choisir après-demain › « Enregistrer » › « Toute la série » : la liste dit le nouveau jour après ↻.
-      Dans « Autre jour… », les jours à partir du rappel suivant sont grisés.
+- [ ] 19.10 Créer « Test hebdo », répétée chaque semaine, le jour de demain. L'ouvrir : sous la fréquence, seulement
+      les heures, puis la bulle avec « Changer le jour » sous la date. L'appuyer : le calendrier s'ouvre sur le jour
+      prévu, et les jours à partir du rappel suivant sont grisés. « Annuler » ne change rien. Recommencer, choisir
+      après-demain › « Choisir ce jour » (la bulle change) › « Enregistrer » › « Toute la série » : la liste dit le
+      nouveau jour après ↻.
 - [ ] 19.11 « Test hebdo » : changer seulement le titre, puis seulement la fréquence : « Enregistrer » ne pose pas de
       question. Pour la fréquence, une phrase dit que le changement vaut pour toute la série.
 - [ ] 19.12 Un rappel déplacé avec « Seulement cette fois » arrive bien à la nouvelle heure (le mettre dans 2 minutes),
       et pas à l'ancienne.
+- [ ] 19.13 Créer « Test retard série », tous les jours, dans 2 minutes, et attendre qu'elle passe « En attente ».
+      L'ouvrir, choisir une autre heure **déjà passée** aujourd'hui › « Enregistrer » › « Toute la série » (la fenêtre
+      dit que le rappel en attente reste à cocher) : la tâche reste « En attente ». La cocher : le rappel suivant est
+      demain à la nouvelle heure.
+- [ ] 19.14 « Test hebdo » : noter le prochain rappel, puis passer à « Toutes les X semaines » (2) sans changer le jour :
+      la bulle garde la même date. Enregistrer : la liste aussi.
 
 ### 20. Liste des tâches : « En attente », note, report, balayage
 

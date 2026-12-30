@@ -771,11 +771,17 @@ async function openTask(app, id) {
   await app.press('open', undefined, id);
   app.el('fTitle').value = title; app.el('rType').value = rec.type; app.el('rWd').value = String(rec.wd);
 }
+// Bulle « Prochain rappel » d'une tâche répétée › « Changer le jour » › jour › « Choisir ce jour ».
+async function pickDay(app, day) {
+  await app.press('cal', '', 'occ');
+  await app.press('cal-day', day);
+  await app.press('cal-ok');
+}
 await test('répétée : changer jour et heure puis « Seulement cette fois » ne déplace que ce rappel, et « Annuler » le remet', async () => {
   const app = await startApp({ stored: weekTask() });
   await openTask(app, 'w');
-  assert.ok(app.html().includes('Jour du prochain rappel') && !app.html().includes('data-act="f-post"'));
-  await app.press('rem-day', isoOf(inDays(2)), 'occ');
+  assert.ok(app.html().includes('Changer le jour') && !app.html().includes('data-act="rem-day"') && !app.html().includes('data-act="f-post"'));
+  await pickDay(app, isoOf(inDays(2)));
   await app.press('rem-time', '19:00', 'occ');
   await app.press('save');
   assert.ok(app.dlg().includes('Ce changement vaut pour…'));
@@ -790,7 +796,7 @@ await test('répétée : changer jour et heure puis « Seulement cette fois » n
 await test('répétée : « Toute la série » change la fréquence dès ce rappel', async () => {
   const app = await startApp({ stored: weekTask() });
   await openTask(app, 'w');
-  await app.press('rem-day', isoOf(inDays(2)), 'occ');
+  await pickDay(app, isoOf(inDays(2)));
   await app.press('save');
   await app.press('scope-all');
   const t = stored(app)[0];
@@ -821,7 +827,7 @@ await test('répétée : une nouvelle fréquence vaut pour toute la série, sans
   await openTask(app, 'w');
   app.el('rType').value = 'daily';
   await app.change('rType');
-  assert.ok(app.html().includes('Une nouvelle fréquence vaut pour toute la série') && !app.html().includes('Jour du prochain rappel'));
+  assert.ok(app.html().includes('Une nouvelle fréquence vaut pour toute la série') && !app.html().includes('Changer le jour'));
   await app.press('save');
   const t = stored(app)[0];
   assert.deepEqual([app.dlg(), t.rec.type, t.rec.time, new Date(t.next).getHours()], ['', 'daily', '09:00', 9], 'l’heure de la série, pas celle du report');
@@ -829,14 +835,15 @@ await test('répétée : une nouvelle fréquence vaut pour toute la série, sans
 await test('répétée tous les jours : seule l’heure se change ; une heure passée n’est possible que pour la série', async () => {
   const app = await startApp({ at: inDays(0, 12), stored: JSON.stringify({ version: 1, tasks: [{ id: 'w', title: 'Q', done: false, rem: [], rec: { type: 'daily', time: '00:00' }, base: inDays(0, 0), next: inDays(0, 0) }] }) });
   await openTask(app, 'w');
-  assert.ok(!app.html().includes('data-act="rem-day"') && app.html().includes('data-act="rem-time"'));
+  assert.ok(!app.html().includes('Changer le jour') && app.html().includes('data-act="rem-time"'));
   app.el('rt-occ').value = '00:01';
   await app.change('rt-occ');
   await app.press('save');
   assert.match(app.dlg(), /scope-once" disabled/);
   assert.ok(app.dlg().includes('Impossible : cette heure est déjà passée.'));
+  assert.ok(app.dlg().includes('Le rappel en attente reste à cocher.'));
   await app.press('scope-all');
-  assert.ok(stored(app)[0].next > inDays(0, 12));
+  assert.equal(stored(app)[0].next, inDays(0, 0) + 60000, 'le rappel en attente le reste');
 });
 // Mardi 29 décembre 2026 ; tâche répétée chaque lundi à 9h, prochaine occurrence le 4 janvier.
 const T = s => new Date(s).getTime();
@@ -845,12 +852,25 @@ const monday = next => recAt({ type: 'weekly', wd: 1 }, '2027-01-04T09:00', next
 // Ouvre la tâche, choisit un jour (facultatif) et une heure, enregistre, puis choisit la portée.
 async function shift(app, day, time, scope) {
   await openTask(app, 'w');
-  if (day) await app.press('rem-day', day, 'occ');
+  if (day) await pickDay(app, day);
   await app.press('rem-time', time, 'occ');
   await app.press('save');
   if (scope) await app.press(scope);
 }
 const dates = (app, n = 3) => app.reminders().slice(0, n).map(r => r[1]);
+await test('répétée : « Changer le jour » s’ouvre sur le jour prévu, grise les jours trop loin, et « Annuler » ne change rien', async () => {
+  const app = await startApp({ at: T('2026-12-29T10:00'), stored: monday() });
+  await openTask(app, 'w');
+  await app.press('cal', '', 'occ');
+  const day = d => app.dlg().match(new RegExp(`<button[^>]*data-v="${d}"[^>]*>`))[0];
+  assert.match(day('2027-01-04'), /aria-pressed="true"/);
+  assert.ok(!day('2027-01-10').includes('disabled') && day('2027-01-11').includes('disabled'));
+  await app.press('cal-day', '2027-01-06');
+  await app.press('close');
+  assert.ok(app.dlg() === '' && app.html().includes('lundi 4 janvier à 9h00</b>'));
+  await pickDay(app, '2027-01-06');
+  assert.ok(app.html().includes('mercredi 6 janvier à 9h00</b>'));
+});
 await test('répétée : « Seulement cette fois » est refusé si l’heure choisie passe pendant que la fenêtre est ouverte', async () => {
   const app = await startApp({ at: T('2026-12-29T08:58'), stored: recAt({ type: 'daily' }, '2026-12-29T09:00') });
   await shift(app, null, '08:59');
@@ -881,6 +901,25 @@ await test('répétée : un rappel déjà reporté peut l’être de nouveau', a
   const app = await startApp({ at: T('2026-12-29T10:00'), stored: monday('2027-01-06T19:00') });
   await shift(app, '2027-01-07', '11:00', 'scope-once');
   assert.deepEqual(dates(app, 2), ['2027-01-07 11:00', '2027-01-11 09:00']);
+});
+await test('répétée : passer à « toutes les 2 semaines » garde le rappel prévu, comme l’écran l’annonce', async () => {
+  const app = await startApp({ at: T('2026-12-29T10:00'), stored: recAt({ type: 'weekly', wd: 2 }, '2027-01-05T09:00') });
+  await openTask(app, 'w');
+  app.el('rType').value = 'nweeks'; app.el('rN').value = '2';
+  await app.change('rType');
+  assert.ok(app.html().includes('mar. 5 janv. 09:00'));
+  await app.press('save');
+  assert.deepEqual(dates(app), ['2027-01-05 09:00', '2027-01-19 09:00', '2027-02-02 09:00']);
+});
+await test('répétée en attente : changer la fréquence la laisse « En attente », et l’écran le dit', async () => {
+  const app = await startApp({ at: T('2026-12-29T10:00'), stored: recAt({ type: 'weekly', wd: 1 }, '2026-12-28T09:00') });
+  await openTask(app, 'w');
+  app.el('rType').value = 'daily';
+  await app.change('rType');
+  assert.ok(app.html().includes('Le rappel en attente reste à cocher.') && app.html().includes('Demain 09:00'));
+  await app.press('save');
+  assert.ok(stored(app)[0].next <= T('2026-12-29T10:00'));
+  assert.equal(dates(app, 1)[0], '2026-12-30 09:00');
 });
 await test('« Annuler » une suppression remet les mêmes notifications', async () => {
   const app = await startApp({ at: T('2026-12-29T10:00'), stored: monday('2027-01-06T19:00') });
