@@ -7,6 +7,7 @@ const App = window.capacitorApp && window.capacitorApp.App;
 const Pref = window.capacitorPreferences && window.capacitorPreferences.Preferences;
 const FS = window.capacitorFilesystemPluginCapacitor && window.capacitorFilesystemPluginCapacitor.Filesystem;
 const Share = window.capacitorShare && window.capacitorShare.Share;
+const Http = window.capacitorExports && window.capacitorExports.CapacitorHttp; // lecture de l'agenda, sans les limites d'une page web
 const native = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const KEY = 'monmemo';
 const KEY_BAD = 'monmemo-illisible'; // copie des données illisibles, gardée à part
@@ -14,6 +15,7 @@ const KEY_PREV = 'monmemo-avant-migration'; // copie des données telles qu'avan
 const KEY_JOURNAL = 'monmemo-journal'; // journal des actions, à part des tâches (voir MM.journalEntry)
 const KEY_JOURNAL_BAD = 'monmemo-journal-illisible';
 const KEY_INSTALL = 'monmemo-installation'; // version installée lors du dernier retour des notifications (voir restoreShade)
+const KEY_AGENDA = 'monmemo-agenda'; // lien et événements de l'agenda, jamais mis dans les sauvegardes (le lien donne accès à l'agenda)
 const INSTALL = window.MM_INSTALL || null; // change à chaque « npm run android:sync » (scripts/copy-libs.mjs)
 const CHANNEL = 'rappels';
 const CHANNEL_BACK = 'rappels-remis';
@@ -55,6 +57,7 @@ async function load() {
   }
   data.nmap = data.nmap || {};
   await loadJournal();
+  await loadAgenda();
 }
 // ---------- Journal des actions ----------
 // Le journal n'est qu'un outil d'analyse : s'il ne peut être lu ou écrit, l'appli continue
@@ -134,6 +137,74 @@ async function writeAutoBackup(t, json) {
     try { await FS.deleteFile({ path: dir + '/' + old, directory: 'DOCUMENTS' }); }
     catch (e) { console.error('copie non supprimée', old, e); }
   }
+}
+// ---------- Agenda : événements ponctuels, en lecture seule ----------
+// Les événements viennent d'un lien de partage (menu ⋮ › « Agenda Proton »). Si une lecture échoue, ceux de la
+// dernière lecture réussie restent affichés. Ni le lien ni les événements ne sont dans les sauvegardes ou le journal.
+let agenda = null, agendaFailed = false, agendaReading = null; // agendaReading : adresse en cours de lecture
+async function loadAgenda() {
+  try { agenda = MM.agendaRead(Pref ? (await Pref.get({ key: KEY_AGENDA })).value : localStorage.getItem(KEY_AGENDA)); }
+  catch (e) { console.error('Agenda illisible', e); }
+}
+async function saveAgenda() {
+  const raw = JSON.stringify(agenda); // « null » quand l'agenda est retiré
+  if (Pref) await Pref.set({ key: KEY_AGENDA, value: raw }); else localStorage.setItem(KEY_AGENDA, raw);
+}
+// Lit l'agenda à cette adresse et le garde. Renvoie null si tout va bien, sinon la raison de l'échec.
+// wanted : redemandé après la lecture ; s'il répond non (fenêtre fermée), le résultat est abandonné.
+async function readAgenda(url, wanted = () => true) {
+  if (agendaReading) return 'Une lecture est déjà en cours.';
+  agendaReading = url;
+  const before = agenda;
+  let events = null, why = "MonMémo n'a pas pu joindre l'agenda. Vérifie la connexion à Internet.";
+  try {
+    const r = await Http.get({ url, responseType: 'text', connectTimeout: 20000, readTimeout: 20000 });
+    if (r.status === 200) {
+      events = MM.parseIcs(r.data);
+      why = 'Ce lien ne donne pas un agenda. Vérifie que tu as copié le lien en entier.';
+    } else why = `Le lien ne fonctionne pas (réponse ${r.status}). Il a peut-être été supprimé dans Proton.`;
+  } catch (e) { console.error('Agenda non lu', e && e.code); } // sans le message, qui peut contenir le lien
+  agendaReading = null;
+  if (agenda !== before) return "L'agenda a été retiré."; // pendant la lecture
+  if (!wanted()) return null;
+  agendaFailed = !events;
+  if (!events) return why;
+  agenda = MM.agendaKeep(url, events, now());
+  try { await saveAgenda(); }
+  catch (e) { console.error('Agenda non enregistré', e); return "L'agenda a été lu, mais n'a pas pu être enregistré dans le téléphone."; }
+  return null;
+}
+// Relit l'agenda quand l'appli s'ouvre ou revient à l'écran. Un échec ne dérange pas : voir agendaBanner.
+async function refreshAgenda() {
+  if (!agenda || agendaReading || now() - agenda.readAt < MM.AGENDA_FRESH) return;
+  await readAgenda(agenda.url);
+  if (st.view === 'home') render();
+}
+// Demandée depuis la fenêtre « Agenda Proton » (dlg) ou le bandeau : le résultat est toujours dit.
+async function askAgenda(url, dlg) {
+  if (dlg) { dlg.err = ''; dlg.busy = true; paint(); }
+  // Fermer la fenêtre pendant la lecture d'un nouveau lien y renonce ; une simple relecture, elle, continue.
+  const linking = dlg && dlg.mode === 'link', wanted = () => !linking || st.dlg === dlg;
+  const err = await readAgenda(url, wanted);
+  if (!wanted()) return;
+  if (dlg) { dlg.busy = false; dlg.err = err || ''; if (!err) dlg.mode = 'view'; }
+  if (!err) toast('Agenda lu.'); else if (!dlg || st.dlg !== dlg) toast(err);
+  if (st.view === 'home') render(); else paint();
+}
+const agendaBanner = () => agenda && agendaFailed && now() - agenda.readAt > MM.AGENDA_OLD
+  ? `<div class="banner"><span><b>Ton agenda n'est plus à jour.</b> Dernière lecture : ${esc(lowerFirst(when(agenda.readAt)))}. Des événements récents peuvent manquer.</span><button class="btn" data-act="agenda-retry">Relire</button></div>` : '';
+// Fenêtre « Agenda Proton ». mode : 'view' (agenda en place), 'link' (coller un lien), 'remove' (confirmation).
+function agendaHtml(g) {
+  const err = g.err ? `<p class="err" role="alert">${esc(g.err)}</p>` : '', off = g.busy ? ' disabled' : '';
+  const box = (title, c) => `<div class="veil mid" data-act="veil"><div class="dlgc" role="dialog" aria-modal="true"><h3>${title}</h3>${c}</div></div>`;
+  if (g.mode === 'remove') return box("Retirer l'agenda ?", `<p>Ses événements quitteront la liste. Rien ne change dans Proton. Pour le remettre, il faudra coller de nouveau le lien.</p>
+    <div class="col"><button class="btn pri" data-act="agenda-remove-ok">Retirer</button><button class="btn" data-act="close">Annuler</button></div>`);
+  if (g.mode === 'link') return box('Agenda Proton', `<p>Colle ici le lien de partage de ton agenda. Les événements récurrents ne seront pas affichés.</p>
+    <input id="aUrl" type="url" autocomplete="off" aria-label="Lien de l'agenda" placeholder="https://…" value="${esc(g.url)}">${err}
+    <div class="col"><button class="btn pri" data-act="agenda-save"${off}>${g.busy ? 'Lecture…' : 'Enregistrer'}</button><button class="btn" data-act="close">Annuler</button></div>`);
+  // Le lien complet n'est pas montré : il suffit à lire tout l'agenda.
+  return box('Agenda Proton', `<p>${agendaFailed ? 'Dernière lecture réussie : ' : '✓ Lu '}${esc(lowerFirst(when(agenda.readAt)))}</p><p class="alink">${esc(agenda.url.split('/').slice(0, 3).join('/'))}/…</p>${err}
+    <div class="col"><button class="btn pri" data-act="agenda-read"${off}>${g.busy ? 'Lecture…' : 'Relire maintenant'}</button><button class="btn" data-act="agenda-link"${off}>Changer le lien</button><button class="btn" data-act="agenda-remove"${off}>Retirer l'agenda</button><button class="btn" data-act="close">Fermer</button></div>`);
 }
 function commit() { data.tasks.forEach(t => MM.norm(t, now())); persist(); scheduleSync(); render(); }
 
@@ -235,7 +306,7 @@ async function setupNative() {
   });
   if (App) {
     App.addListener('pause', () => { st.isBg = true; });
-    App.addListener('resume', () => { st.isBg = false; st.resumedAt = now(); render(); scheduleSync(); checkPerms(false); });
+    App.addListener('resume', () => { st.isBg = false; st.resumedAt = now(); render(); scheduleSync(); checkPerms(false); refreshAgenda(); });
     App.addListener('backButton', () => {
       if (st.dlg) { st.dlg = null; return paint(); }
       if (st.menu) { st.menu = false; return paint(); }
@@ -311,13 +382,18 @@ function homeHtml() {
     // La ligne (div.row) est posée sur un fond « ✓ Fait » (li.sw), découvert quand on la balaie vers la droite.
     return `<li class="sw" data-lp="${t.id}"><div class="row ${k}${armed ? ' armed' : ''}"><button class="ck" data-act="check" data-id="${t.id}" aria-label="Marquer comme faite : ${esc(t.title)}"><span></span></button><button class="rb" data-act="open" data-id="${t.id}"><span class="tt">${esc(t.title)}</span><span class="mt">${time ? `<span class="tm">${k === 'up' ? hm(time) : when(time)}</span>` : ''}${t.rec ? `<span>↻ ${esc(MM.recLabel(t.rec))}</span>` : ''}${!t.rec && t.rem.length > 1 ? `<span>${t.rem.length} rappels</span>` : ''}</span>${note ? `<span class="nt">${esc(note)}</span>` : ''}</button>${armed ? `<button class="btn rowdel" data-act="row-del" data-id="${t.id}">Supprimer</button>` : ''}${post}</div></li>`;
   };
+  // Événement de l'agenda : une icône de calendrier à la place du rond, ni geste ni bouton (choix de Sabine, 30/12).
+  const eventRow = e => `<li class="row"><span class="ck evi" role="img" aria-label="Événement">${icon('<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>')}</span><div class="rb"><span class="tt">${esc(e.title)}</span><span class="mt"><span class="tm">${esc(MM.eventWhen(e, t0))}</span></span>${e.place ? `<span class="nt">${esc(e.place)}</span>` : ''}</div></li>`;
+  const items = up.map(t => ({ at: MM.nextAt(t, t0), html: row(t, 'up') }))
+    .concat((agenda ? MM.agendaItems(agenda.events, t0) : []).map(e => ({ at: e.at, html: eventRow(e) })))
+    .sort((a, b) => a.at - b.at);
   let days = '', last = '';
   // Un bandeau par jour, qui reste en haut de l'écran tant qu'on fait défiler ce jour-là (choix de Sabine, 30/12).
-  for (const t of up) {
-    const [l, d] = MM.dayHeading(MM.nextAt(t, t0), t0);
+  for (const x of items) {
+    const [l, d] = MM.dayHeading(x.at, t0);
     // Chaque jour dans son propre bloc : son bandeau quitte le haut de l'écran quand le jour suivant arrive.
     if (l + d !== last) { days += `${last ? '</ul></section>' : ''}<section><h3 class="day"><b>${l}</b> ${d}</h3><ul>`; last = l + d; }
-    days += row(t, 'up');
+    days += x.html;
   }
   if (last) days += '</ul></section>';
   const head = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).format(t0);
@@ -325,9 +401,10 @@ function homeHtml() {
     + (st.loadNewer ? `<div class="banner"><span><b>Tes tâches ont été enregistrées par une version plus récente de MonMémo.</b> Cette version ne sait pas les lire : rien n'a été effacé et tes rappels restent programmés. Réinstalle la version la plus récente, ou préviens Claude.</span></div>` : '')
     + (st.loadFailed && !st.loadNewer ? `<div class="banner"><span><b>Tes tâches n'ont pas pu être lues.</b> Rien n'a été effacé et tes rappels restent programmés. Ferme complètement l'appli et rouvre-la. Si ce message revient, importe ta dernière sauvegarde (menu ⋮).</span></div>` : '')
     + (st.notifOff ? `<div class="banner"><span><b>Notifications désactivées.</b> Tu ne recevras pas tes rappels. Active-les dans Paramètres › Applications › MonMémo › Notifications.</span><button class="btn" data-act="perm-notif">Autoriser</button></div>` : '')
-    + (st.exactOff ? `<div class="banner"><span><b>Alarmes exactes désactivées.</b> Tes rappels risquent d'arriver en retard.</span><button class="btn" data-act="perm-exact">Ouvrir le réglage</button></div>` : '');
-  const body = open.length ? `<h2 class="sh late">En attente <span class="n">${over.length}</span></h2>${over.length ? `<ul>${over.map(t => row(t, MM.status(t, t0))).join('')}</ul>` : '<p class="empty">Rien en attente.</p>'}
-  <h2 class="sh">À venir <span class="n">${up.length}</span></h2>${days || '<p class="empty">Aucun rappel à venir.</p>'}`
+    + (st.exactOff ? `<div class="banner"><span><b>Alarmes exactes désactivées.</b> Tes rappels risquent d'arriver en retard.</span><button class="btn" data-act="perm-exact">Ouvrir le réglage</button></div>` : '')
+    + agendaBanner();
+  const body = open.length || items.length ? `<h2 class="sh late">En attente <span class="n">${over.length}</span></h2>${over.length ? `<ul>${over.map(t => row(t, MM.status(t, t0))).join('')}</ul>` : '<p class="empty">Rien en attente.</p>'}
+  <h2 class="sh">À venir <span class="n">${items.length}</span></h2>${days || '<p class="empty">Aucun rappel à venir.</p>'}`
     : `<div class="hello"><b>Rien à faire pour l'instant</b>Ajoute ta première tâche avec le bouton +.</div>`;
   return `<header class="top"><div><h1>MonMémo</h1><p class="sub">${head[0].toUpperCase() + head.slice(1)}</p></div><button class="icon" data-act="menu" aria-label="Menu">⋮</button></header>
   ${banners}${body}<button class="fab" data-act="new" aria-label="Nouvelle tâche">+</button>`;
@@ -551,6 +628,7 @@ function dlgHtml() {
       <div class="col"><button class="btn pri" data-act="del-occ">Seulement cette fois</button><button class="btn out" data-act="del-all">Toute la série</button><button class="btn" data-act="close">Annuler</button></div></div></div>`;
   }
   if (g.k === 'cal') return calHtml(g);
+  if (g.k === 'agenda') return agendaHtml(g);
   if (g.k === 'scope') return scopeHtml();
   if (g.k === 'import') c = `<h3>Importer cette sauvegarde ?</h3><p>${g.count} tâche${g.count > 1 ? 's' : ''}, exportée${g.count > 1 ? 's' : ''} ${esc(g.when)}. Elle remplacera toutes tes données actuelles.</p><button class="btn pri" data-act="import-ok">Remplacer mes données</button><button class="btn" data-act="close">Annuler</button>`;
   if (g.k === 'autos') c = `<h3>Restaurer une copie automatique</h3>
@@ -565,7 +643,7 @@ function toast(msg, undo) { st.toast = { msg, undo }; clearTimeout(toastTimer); 
 // Menu ⋮ : sur l'écran d'une tâche, les deux actions rares ; sur la liste, les tâches faites et les sauvegardes.
 function menuHtml() {
   if (st.view === 'edit') return `<div class="menu"><button data-act="f-done">${icon('<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.8"/>')}Marquer comme faite</button><button data-act="f-del">${icon('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>')}Supprimer la tâche</button></div>`;
-  return `<div class="menu"><button data-act="done-view">Tâches faites (${data.tasks.filter(t => t.done).length})</button><button data-act="export">Exporter mes données</button><button data-act="export-journal">Exporter le journal</button><button data-act="import">Importer une sauvegarde</button><button data-act="autos">Restaurer une copie automatique</button></div>`;
+  return `<div class="menu"><button data-act="done-view">Tâches faites (${data.tasks.filter(t => t.done).length})</button><button data-act="export">Exporter mes données</button><button data-act="export-journal">Exporter le journal</button><button data-act="import">Importer une sauvegarde</button><button data-act="autos">Restaurer une copie automatique</button><button data-act="agenda">Agenda Proton</button></div>`;
 }
 function paint() {
   const q = id => document.getElementById(id);
@@ -729,6 +807,19 @@ document.addEventListener('click', e => {
         pendingImport = null;
       }
       st.dlg = null; st.view = 'home'; toast('Sauvegarde importée.', true); return commit();
+    case 'agenda': st.menu = false; st.dlg = { k: 'agenda', mode: agenda ? 'view' : 'link', url: '' }; return paint();
+    case 'agenda-link': case 'agenda-remove': st.dlg = { k: 'agenda', mode: a === 'agenda-link' ? 'link' : 'remove', url: '' }; return paint();
+    case 'agenda-save': {
+      const g = st.dlg, url = MM.agendaUrl(g.url);
+      if (!url) { g.err = 'Ce lien n\'est pas valide : il doit commencer par « https:// ».'; return paint(); }
+      return askAgenda(url, g);
+    }
+    case 'agenda-read': return askAgenda(agenda.url, st.dlg);
+    case 'agenda-retry': return askAgenda(agenda.url);
+    case 'agenda-remove-ok':
+      agenda = null; agendaFailed = false; st.dlg = null; toast('Agenda retiré.');
+      saveAgenda().catch(e => toast("L'agenda n'a pas pu être retiré du téléphone : " + (e && e.message)));
+      return render();
     case 'perm-notif': return checkPerms(true);
     case 'perm-exact': return LN && LN.changeExactNotificationSetting().then(() => checkPerms(false)).catch(e => toast("Impossible d'ouvrir le réglage : " + (e && e.message)));
     case 'retry-sync': return retrySync();
@@ -741,6 +832,8 @@ document.addEventListener('change', e => {
   if (e.target.id === 'impFile' && e.target.files && e.target.files[0]) return readImport(e.target.files[0]);
   if (st.view === 'edit' && (e.target.matches('#rType,#rWd,#rN,#rDay,#rNth,#rTime') || /^rt-/.test(e.target.id))) { harvest(); render(); }
 });
+// Le lien en cours de saisie est retenu : la fenêtre peut être redessinée (message, retour dans l'appli).
+document.addEventListener('input', e => { if (e.target.id === 'aUrl' && st.dlg) st.dlg.url = e.target.value; });
 // Gestes sur une tâche de la liste :
 // - appui long : fait apparaître « Supprimer » dans la ligne ;
 // - balayage vers la droite : la ligne suit le doigt et découvre « ✓ Fait » ; relâchée assez loin
@@ -837,5 +930,6 @@ window.addEventListener('unhandledrejection', e => unexpected(e.reason));
   scheduleSync();
   // Android peut vider le volet juste après le lancement qui suit une mise à jour : on revérifie.
   setTimeout(scheduleSync, SHADE_RECHECK);
+  refreshAgenda();
 })();
 }

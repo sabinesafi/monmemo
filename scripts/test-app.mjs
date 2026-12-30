@@ -19,8 +19,9 @@ const tick = () => new Promise(r => setTimeout(r, 20));
 // at : heure du téléphone au démarrage (sinon l'heure réelle), que setClock change ensuite.
 // installed : repère de l'installation en cours (window.MM_INSTALL). exact : autorisation des alarmes exactes.
 // before : autres textes enregistrés dans le téléphone (clé → texte).
+// web : réponses d'Internet (adresse → { status, data }), une adresse absente échoue comme sans réseau. Modifiable.
 // slowFirstJournalWrite : la première écriture du journal met plus de temps que les suivantes.
-async function startApp({ stored = null, getFails = false, pending = [], delivered = [], fail = {}, format = null, docs = {}, locked = [], journal = null, slowFirstJournalWrite = false, at = null, installed = null, exact = 'granted', before = {} } = {}) {
+async function startApp({ stored = null, getFails = false, pending = [], delivered = [], fail = {}, format = null, docs = {}, locked = [], journal = null, slowFirstJournalWrite = false, at = null, installed = null, exact = 'granted', before = {}, web = {} } = {}) {
   let clock = at;
   class PhoneDate extends Date {
     constructor(...a) { if (a.length || clock == null) super(...a); else super(clock); }
@@ -52,7 +53,9 @@ async function startApp({ stored = null, getFails = false, pending = [], deliver
     async createChannel({ id }) { if (fail.channel) throw new Error('canal'); if (id === 'rappels') log.channel = (log.channel || 0) + 1; },
     async registerActionTypes() {}, addListener(type, fn) { notifListeners[type] = fn; },
   };
-  const App = { addListener() {}, async minimizeApp() {} };
+  const appListeners = {};
+  const CapacitorHttp = { async get({ url }) { log.http = (log.http || 0) + 1; await tick(); if (!web[url]) throw new Error('réseau ' + url); return web[url]; } };
+  const App = { addListener(type, fn) { appListeners[type] = fn; }, async minimizeApp() {} };
   const documents = new Map(Object.entries(docs));
   const inDocs = directory => assert.equal(directory, 'DOCUMENTS', 'copie automatique : dossier Documents');
   const Filesystem = {
@@ -73,6 +76,7 @@ async function startApp({ stored = null, getFails = false, pending = [], deliver
     capacitorPreferences: { Preferences },
     capacitorLocalNotifications: { LocalNotifications },
     capacitorApp: { App },
+    capacitorExports: { CapacitorHttp },
     capacitorFilesystemPluginCapacitor: { Filesystem },
     document: { getElementById: el, addEventListener(type, fn) { handlers[type] = fn; } },
   };
@@ -131,8 +135,10 @@ async function startApp({ stored = null, getFails = false, pending = [], deliver
   const journalEntries = () => JSON.parse(store.get('monmemo-journal')).entries;
   // Rappels de tâche programmés dans le téléphone : [identifiant, « 2027-01-04 09:00 »], par date.
   const reminders = () => [...phone.values()].filter(n => n.extra && n.extra.k === 't').sort((a, b) => a.schedule.at - b.schedule.at).map(n => [n.id, local(n.schedule.at)]);
+  const type = (id, value) => handlers.input({ target: { id, value } }); // saisie dans un champ
+  const resume = async () => { appListeners.resume(); for (let i = 0; i < 5; i++) await tick(); }; // retour dans l'appli
   const clearShade = () => { delivered = []; }; // Android vide le volet, les fiches restent
-  return { clearShade, reminders, setClock: t => { clock = t; }, log, store, notif, journalEntries, documents, importBackup, press, check, resizeView, handlersChange, fail, winHandlers, el, pointer, rowOf, runTimer, waiting, change, html: () => el('view').innerHTML + el('toast').innerHTML, dlg: () => el('dlg').innerHTML, scrollY: () => ctx.scrollY, setScroll: y => { ctx.scrollY = y; } };
+  return { type, resume, clearShade, reminders, setClock: t => { clock = t; }, log, store, notif, journalEntries, documents, importBackup, press, check, resizeView, handlersChange, fail, winHandlers, el, pointer, rowOf, runTimer, waiting, change, html: () => el('view').innerHTML + el('toast').innerHTML, dlg: () => el('dlg').innerHTML, scrollY: () => ctx.scrollY, setScroll: y => { ctx.scrollY = y; } };
 }
 
 let n = 0;
@@ -1130,6 +1136,116 @@ await test('lancement : les rappels à venir sont reprogrammés, même annoncés
   const programmed = app => app.log.schedule.filter(n => n.id === id).length;
   assert.equal(programmed(await futur()), 1);
   assert.equal(programmed(await futur({ exact: 'denied' })), 0, 'sans alarmes exactes, programmer ouvrirait le réglage à chaque lancement');
+});
+
+// ---------- Agenda ----------
+const LINK = 'https://agenda.exemple/api/abc/calendar.ics?cle=secret';
+const N10 = new Date('2027-01-04T10:00').getTime();
+const vevent = (title, day, extra = []) => ['BEGIN:VEVENT', 'UID:' + title, `DTSTART;TZID=Europe/Paris:${day}T103000`, `DTEND;TZID=Europe/Paris:${day}T111500`, 'SUMMARY:' + title, ...extra, 'END:VEVENT'];
+const calendar = (...events) => ({ status: 200, data: ['BEGIN:VCALENDAR', ...events.flat(), 'END:VCALENDAR'].join('\n') });
+const cal1 = () => calendar(vevent('Dentiste', '20270105', ['LOCATION:12 rue des Lilas']), vevent('Yoga', '20270106', ['RRULE:FREQ=WEEKLY']));
+const taskAt = (title, when) => ({ id: title, title, done: false, rem: [{ id: 'r', at: new Date(when).getTime() }], rec: null });
+const plantsAndBooks = JSON.stringify({ version: 1, tasks: [taskAt('Plantes', '2027-01-05T09:00'), taskAt('Livres', '2027-01-05T19:00')] });
+const withAgenda = async (o = {}) => {
+  const web = { [LINK]: cal1() };
+  const app = await startApp({ stored: plantsAndBooks, at: N10, web, ...o });
+  await app.press('agenda'); app.type('aUrl', LINK); await app.press('agenda-save');
+  return { app, web };
+};
+
+await test('agenda : coller le lien range les événements ponctuels parmi les tâches, sans rond ni geste', async () => {
+  const { app } = await withAgenda();
+  const html = app.html(), pos = s => html.indexOf(`<span class="tt">${s}</span>`);
+  assert.ok(pos('Plantes') > 0 && pos('Plantes') < pos('Dentiste') && pos('Dentiste') < pos('Livres'), 'rangé par heure');
+  assert.equal(pos('Yoga'), -1, 'un événement récurrent n’est pas affiché');
+  const row = html.slice(html.lastIndexOf('<li', pos('Dentiste')), html.indexOf('</li>', pos('Dentiste')));
+  assert.ok(row.includes('10:30 – 11:15') && row.includes('12 rue des Lilas') && row.includes('aria-label="Événement"'));
+  assert.ok(!/data-act|data-lp/.test(row));
+  assert.ok(html.includes('À venir <span class="n">3</span>'));
+  assert.equal((html.match(/<b>Demain<\/b>/g) || []).length, 1, 'un seul bandeau pour le jour');
+});
+await test('agenda : ni le lien ni les événements dans les sauvegardes, le journal ou les tâches, ni le lien à l’écran', async () => {
+  const { app } = await withAgenda();
+  await app.press('row-post', 'd', 'Plantes'); // enregistre les tâches et la copie automatique
+  assert.ok(app.documents.size > 0);
+  const elsewhere = [...app.documents.values(), app.store.get('monmemo'), app.store.get('monmemo-journal') || ''].join();
+  assert.ok(!elsewhere.includes('secret') && !elsewhere.includes('Dentiste'));
+  await app.press('agenda');
+  assert.ok(app.dlg().includes('Lu ') && !app.dlg().includes('secret'));
+});
+await test('agenda : sans aucune tâche, les événements sont quand même affichés', async () => {
+  const { app } = await withAgenda({ stored: null });
+  assert.ok(app.html().includes('Dentiste') && !app.html().includes('Rien à faire'));
+});
+await test('agenda : un lien faux, supprimé ou sans réseau est refusé avec la raison, et la saisie est gardée', async () => {
+  const app = await startApp({ stored: plantsAndBooks, at: N10, web: { 'https://x.fr/page': { status: 200, data: '<html></html>' }, 'https://x.fr/vieux': { status: 404, data: '' } } });
+  await app.press('agenda');
+  for (const [url, why] of [['bonjour', 'pas valide'], ['https://x.fr/page', 'ne donne pas un agenda'], ['https://x.fr/vieux', 'réponse 404'], ['https://x.fr/panne', 'joindre']]) {
+    app.type('aUrl', url); await app.press('agenda-save');
+    assert.ok(app.dlg().includes(why), url); assert.ok(app.dlg().includes(`value="${url}"`), url);
+  }
+  assert.ok(!app.store.has('monmemo-agenda'));
+});
+await test('agenda : relu au retour dans l’appli après une heure ; un échec garde les événements, signalé après 24 h', async () => {
+  const { app, web } = await withAgenda();
+  const reads = app.log.http;
+  await app.resume();
+  assert.equal(app.log.http, reads, 'lu il y a moins d’une heure');
+  web[LINK] = calendar(vevent('Dentiste', '20270106'), vevent('Garage', '20270107'));
+  app.setClock(N10 + 2 * 36e5); await app.resume();
+  assert.ok(app.html().includes('Garage'));
+  delete web[LINK];
+  app.setClock(N10 + 5 * 36e5); await app.resume();
+  assert.ok(app.html().includes('Garage') && !app.html().includes("n'est plus à jour"));
+  app.setClock(N10 + 30 * 36e5); await app.resume();
+  assert.ok(app.html().includes('Garage') && app.html().includes("n'est plus à jour"));
+  web[LINK] = cal1(); await app.press('agenda-retry');
+  assert.ok(!app.html().includes("n'est plus à jour"));
+});
+await test('agenda : gardé au redémarrage sans réseau, puis retiré', async () => {
+  const { app: first } = await withAgenda();
+  const app = await startApp({ stored: plantsAndBooks, at: N10 + 2 * 36e5, before: { 'monmemo-agenda': first.store.get('monmemo-agenda') } });
+  assert.ok(app.html().includes('Dentiste'));
+  await app.press('agenda'); await app.press('agenda-remove');
+  assert.ok(app.html().includes('Dentiste'), 'rien n’est retiré avant la confirmation');
+  await app.press('agenda-remove-ok');
+  assert.ok(!app.html().includes('Dentiste'));
+  assert.ok(!app.store.get('monmemo-agenda').includes('secret'));
+});
+await test('agenda : retiré pendant une lecture, il ne revient pas', async () => {
+  const { app } = await withAgenda();
+  app.press('agenda-retry'); await app.press('agenda-remove-ok');
+  assert.ok(!app.html().includes('Dentiste') && app.store.get('monmemo-agenda') === 'null');
+});
+
+await test('agenda abîmé dans le téléphone : les tâches s’affichent et leurs rappels sont programmés', async () => {
+  const app = await startApp({ stored: plantsAndBooks, at: N10, before: { 'monmemo-agenda': JSON.stringify({ version: 1, url: LINK, readAt: N10, events: [null] }) } });
+  assert.ok(app.html().includes('Plantes'));
+  assert.equal(app.reminders().length, 2);
+});
+await test('agenda : « Annuler » pendant la lecture d’un nouveau lien y renonce', async () => {
+  const app = await startApp({ stored: plantsAndBooks, at: N10, web: { [LINK]: cal1() } });
+  await app.press('agenda'); app.type('aUrl', LINK);
+  app.press('agenda-save'); await app.press('close');
+  assert.ok(!app.html().includes('Dentiste') && !app.html().includes('Agenda lu'));
+  assert.ok(!app.store.has('monmemo-agenda'));
+  await app.press('agenda'); app.type('aUrl', LINK); await app.press('agenda-save');
+  assert.ok(app.html().includes('Dentiste'), 'un nouvel essai fonctionne');
+});
+await test('agenda : fermer la fenêtre pendant une relecture ne la perd pas', async () => {
+  const { app, web } = await withAgenda();
+  web[LINK] = calendar(vevent('Garage', '20270107'));
+  await app.press('agenda'); app.press('agenda-read'); await app.press('close');
+  assert.ok(app.html().includes('Garage'));
+});
+await test('agenda : un titre ou un lieu contenant du HTML s’affiche comme du texte', async () => {
+  const { app } = await withAgenda({ web: { [LINK]: calendar(vevent('<img src=x onerror=1>', '20270105', ['LOCATION:<script>1</script>'])) } });
+  assert.ok(app.html().includes('&lt;img') && !/<img|<script/.test(app.html()));
+});
+await test('sans agenda : aucun accès à Internet', async () => {
+  const app = await startApp({ stored: plantsAndBooks, at: N10 });
+  app.setClock(N10 + 5 * 36e5); await app.resume();
+  assert.equal(app.log.http, undefined);
 });
 
 console.log(`\n${n} tests réussis`);

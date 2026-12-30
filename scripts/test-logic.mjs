@@ -587,4 +587,113 @@ test('liste : titre de chaque jour, sans redire le jour de la semaine au-delà d
   assert.deepEqual([...MM.dayHeading(T('2027-01-02T11:00'), now)], ['Samedi', '2 janvier']);
 });
 
+// ---------- Agenda ----------
+const ics = (...events) => ['BEGIN:VCALENDAR', 'VERSION:2.0', ...events.flatMap(e => ['BEGIN:VEVENT', ...e, 'END:VEVENT']), 'END:VCALENDAR'].join('\r\n');
+const plain = x => JSON.parse(JSON.stringify(x)); // les objets de logic.js viennent d'un autre contexte
+const titles = text => plain(MM.parseIcs(text).map(e => e.title));
+const PARIS = 'DTSTART;TZID=Europe/Paris:';
+
+test('agenda : un événement ponctuel est lu avec son heure, son lieu et son titre', () => {
+  const [e] = plain(MM.parseIcs(ics(['UID:a', PARIS + '20270105T103000', 'DTEND;TZID=Europe/Paris:20270105T111500', 'SUMMARY:Dentiste\\, contrôle', 'LOCATION:12 rue des Lilas\\nParis'])));
+  assert.deepEqual(e, { id: 'a', title: 'Dentiste, contrôle', place: '12 rue des Lilas Paris', start: T('2027-01-05T10:30'), end: T('2027-01-05T11:15'), allDay: false });
+});
+test('agenda : les séries sont écartées, même une séance déplacée', () => {
+  assert.deepEqual(titles(ics(
+    ['UID:y', PARIS + '20270106T180000', 'RRULE:FREQ=WEEKLY', 'SUMMARY:Yoga'],
+    ['UID:y', 'RECURRENCE-ID;TZID=Europe/Paris:20270113T180000', PARIS + '20270113T190000', 'SUMMARY:Yoga déplacé'],
+    ['UID:r', PARIS + '20270106T180000', 'RDATE:20270108T180000', 'SUMMARY:Dates en liste'],
+    ['UID:c', PARIS + '20270106T180000', 'STATUS:CANCELLED', 'SUMMARY:Annulé'],
+    ['UID:p', PARIS + '20270107T180000', 'SUMMARY:Ponctuel'])), ['Ponctuel']);
+});
+test('agenda : heure universelle, autre fuseau, fuseau inconnu, changement d’heure', () => {
+  const start = l => MM.parseIcs(ics(['UID:a', l]))[0].start;
+  assert.equal(start('DTSTART:20270705T083000Z'), T('2027-07-05T10:30'));
+  assert.equal(start('DTSTART;TZID=America/New_York:20270105T090000'), T('2027-01-05T15:00'));
+  assert.equal(start('DTSTART;TZID="Fuseau/Inconnu":20270105T090000'), T('2027-01-05T09:00'));
+  assert.equal(start('DTSTART:20270105T090000'), T('2027-01-05T09:00'));
+  assert.equal(start(PARIS + '20270328T033000'), T('2027-03-28T03:30')); // nuit du passage à l'heure d'été
+  assert.equal(start(PARIS + '20271031T040000'), T('2027-10-31T04:00')); // et à l'heure d'hiver
+});
+test('agenda : journées entières, durées, événement sans fin ni titre', () => {
+  const one = (...l) => plain(MM.parseIcs(ics(['UID:a', ...l]))[0]);
+  const day = one('DTSTART;VALUE=DATE:20270107', 'DTEND;VALUE=DATE:20270108');
+  assert.deepEqual([day.start, day.end, day.allDay, day.title], [T('2027-01-07T00:00'), T('2027-01-08T00:00'), true, '(sans titre)']);
+  assert.equal(one('DTSTART;VALUE=DATE:20270107').end, T('2027-01-08T00:00'));
+  assert.equal(one('DTSTART;VALUE=DATE:20270107', 'DURATION:P2D').end, T('2027-01-09T00:00'));
+  assert.equal(one(PARIS + '20270107T100000', 'DURATION:PT1H30M').end, T('2027-01-07T11:30'));
+  assert.equal(one(PARIS + '20270107T100000').end, T('2027-01-07T10:00'));
+});
+test('agenda : lignes coupées en deux et alarmes de l’événement', () => {
+  const [e] = MM.parseIcs(ics(['UID:a', PARIS + '20270107T100000', 'BEGIN:VALARM', 'SUMMARY:Alarme', 'DURATION:PT5M', 'END:VALARM', 'SUMMARY:Visite du', '  garage', 'X-ESSAI;X="a:b":c']));
+  assert.equal(e.title, 'Visite du garage');
+  assert.equal(e.end, e.start);
+});
+test('agenda : fichier tel que Proton l’écrit, avec la description du fuseau (elle a ses propres RRULE et DTSTART)', () => {
+  const zone = ['BEGIN:VTIMEZONE', 'TZID:Europe/Paris', 'BEGIN:STANDARD', 'DTSTART:19701025T030000', 'RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU', 'END:STANDARD', 'END:VTIMEZONE'];
+  const text = ics(
+    ['UID:a@exemple', PARIS + '20270105T140000', 'DTEND;TZID=Europe/Paris:20270105T150000', 'SEQUENCE:0', 'STATUS:CONFIRMED', 'SUMMARY:Dentiste'],
+    ['UID:y@exemple', PARIS + '20270107T180000', 'RRULE:FREQ=WEEKLY', 'STATUS:CONFIRMED', 'SUMMARY:Yoga'],
+    ['UID:y@exemple', PARIS + '20270114T190000', 'SEQUENCE:1', 'RECURRENCE-ID;TZID=Europe/Paris:20270114T180000', 'STATUS:CONFIRMED', 'SUMMARY:Yoga'],
+  ).replace('VERSION:2.0', ['VERSION:2.0', 'X-WR-TIMEZONE:Europe/Paris', 'REFRESH-INTERVAL;VALUE=DURATION:PT240M', ...zone].join('\r\n'));
+  assert.deepEqual(plain(MM.parseIcs(text).map(e => [e.title, e.start])), [['Dentiste', T('2027-01-05T14:00')]]);
+});
+test('agenda : ce qui n’est pas un agenda complet est refusé, un agenda vide est accepté', () => {
+  for (const bad of ['', null, '<html></html>', '{"Error":"x"}', ics(['UID:a', PARIS + '20270107T100000']).slice(0, -20)]) assert.equal(MM.parseIcs(bad), null);
+  assert.deepEqual(plain(MM.parseIcs(ics())), []);
+});
+test('agenda : adresses acceptées', () => {
+  assert.equal(MM.agendaUrl('  https://exemple.fr/a.ics?cle=1 \n'), 'https://exemple.fr/a.ics?cle=1');
+  assert.equal(MM.agendaUrl('webcal://exemple.fr/a.ics'), 'https://exemple.fr/a.ics');
+  for (const bad of ['', 'http://exemple.fr/a.ics', 'exemple.fr/a.ics', 'https://exemple.fr/a b', undefined]) assert.equal(MM.agendaUrl(bad), null);
+});
+test('agenda : la liste montre 30 jours, sans les événements terminés', () => {
+  const now = T('2027-01-05T12:00');
+  const e = (id, start, end, allDay = false) => ({ id, title: id, place: '', start: T(start), end: T(end), allDay });
+  const all = [e('fini', '2027-01-05T10:00', '2027-01-05T11:00'), e('en cours', '2027-01-05T11:00', '2027-01-05T13:00'), e('salon', '2027-01-04T00:00', '2027-01-07T00:00', true),
+    e('dernier', '2027-02-04T20:00', '2027-02-04T21:00'), e('trop loin', '2027-02-05T09:00', '2027-02-05T10:00')];
+  const shown = MM.agendaItems(all, now);
+  assert.deepEqual(plain(shown.map(x => x.id)), ['en cours', 'salon', 'dernier']);
+  assert.equal(shown[1].at, T('2027-01-05T00:00'), 'commencé hier : rangé au début d’aujourd’hui');
+  assert.deepEqual(plain(MM.agendaKeep('u', all, now).events.map(x => x.id)), ['en cours', 'salon', 'dernier', 'trop loin']);
+});
+test('agenda : horaires affichés', () => {
+  const now = T('2027-01-05T12:00');
+  const w = (start, end, allDay = false) => MM.eventWhen({ start: T(start), end: T(end), allDay }, now);
+  assert.equal(w('2027-01-05T14:00', '2027-01-05T15:30'), '14:00 – 15:30');
+  assert.equal(w('2027-01-05T22:00', '2027-01-06T00:00'), '22:00 – 00:00');
+  assert.equal(w('2027-01-05T14:00', '2027-01-05T14:00'), '14:00');
+  assert.equal(w('2027-01-07T00:00', '2027-01-08T00:00', true), 'Toute la journée');
+  assert.equal(w('2027-01-07T00:00', '2027-01-10T00:00', true), "Jusqu'au sam. 9 janv.");
+  assert.equal(w('2027-01-03T00:00', '2027-01-06T00:00', true), 'Toute la journée', 'dernier jour');
+  assert.equal(w('2027-01-04T20:00', '2027-01-05T14:00'), "Jusqu'à 14:00");
+  assert.equal(w('2027-01-05T20:00', '2027-01-07T10:00'), "20:00 jusqu'au jeu. 7 janv. 10:00");
+});
+test('agenda : données du téléphone illisibles ou d’une autre version ignorées', () => {
+  for (const bad of [null, undefined, '', 'null', 'pas du json', '{"version":2,"url":"u","readAt":1,"events":[]}']) assert.equal(MM.agendaRead(bad), null);
+  assert.equal(MM.agendaRead(JSON.stringify(MM.agendaKeep('u', [], 5))).readAt, 5);
+});
+
+test('agenda : un événement abîmé dans le téléphone est ignoré, les autres restent', () => {
+  const good = { id: 'a', title: 'Dentiste', place: '', start: 10, end: 20, allDay: false };
+  const o = MM.agendaRead(JSON.stringify({ version: 1, url: 'u', readAt: 5, events: [null, 3, {}, { ...good, start: null }, { ...good, title: 7 }, good] }));
+  assert.deepEqual(plain(o.events), [good]);
+});
+test('agenda : un gros agenda ne recrée pas l’outil de calcul du fuseau à chaque date', () => {
+  const real = ctx.Intl;
+  let made = 0;
+  ctx.Intl = { DateTimeFormat: function (...a) { made++; return new real.DateTimeFormat(...a); } };
+  try { MM.parseIcs(ics(...Array.from({ length: 50 }, (_, i) => ['UID:' + i, 'DTSTART;TZID=Asia/Tokyo:20270105T100000']))); }
+  finally { ctx.Intl = real; }
+  assert.equal(made, 1);
+});
+test('agenda : réveillon et changement d’année', () => {
+  const [e] = MM.parseIcs(ics(['UID:a', PARIS + '20261231T200000', 'DTEND;TZID=Europe/Paris:20270101T020000', 'SUMMARY:Réveillon']));
+  assert.equal(MM.eventWhen(e, T('2026-12-30T10:00')), "20:00 jusqu'au ven. 1 janv. 02:00");
+});
+test('Capacitor n’écrit rien dans le journal d’Android (le lien de l’agenda y serait en clair)', () => {
+  const config = JSON.parse(readFileSync(new URL('../capacitor.config.json', import.meta.url), 'utf8'));
+  assert.equal(config.loggingBehavior, 'none');
+  assert.ok(!(config.android && config.android.loggingBehavior), 'ce réglage passerait avant');
+});
+
 console.log(`\n${n} tests réussis`);

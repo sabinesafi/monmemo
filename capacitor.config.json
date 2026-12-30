@@ -2,6 +2,7 @@
   "appId": "fr.perso.monmemo",
   "appName": "MonMémo",
   "webDir": "www",
+  "loggingBehavior": "none",
   "plugins": {
     "LocalNotifications": {
       "smallIcon": "ic_stat_monmemo",

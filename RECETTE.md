@@ -365,3 +365,18 @@ Créer « Test attente » avec un rappel **déjà passé** aujourd'hui, et une n
       de la date complète (« Demain jeudi 31 décembre »), les autres jours sans redire le jour
       (« Samedi 2 janvier »). En faisant défiler, le bandeau du jour en cours reste en haut, juste sous
       la barre de l'heure, puis laisse la place à celui du jour suivant.
+
+### 21. Événements de l'agenda dans la liste
+
+- [ ] 21.1 Menu ⋮ › « Agenda Proton » : une fenêtre demande le lien. Coller le lien › « Enregistrer » :
+      « Agenda lu. », et la fenêtre indique l'heure de lecture.
+- [ ] 21.2 Dans « À venir », les événements ponctuels des 30 prochains jours sont rangés par jour et par heure
+      parmi les tâches, avec une icône de calendrier à la place du rond. Aucun événement récurrent, même
+      une séance déplacée. L'heure est la même que dans l'agenda.
+- [ ] 21.3 Toucher ou balayer un événement ne fait rien. Les tâches, elles, se cochent, s'ouvrent et se balaient comme avant.
+- [ ] 21.4 En mode avion, menu ⋮ › « Agenda Proton » › « Relire maintenant » : un message dit que l'agenda n'a pas
+      pu être joint, et les événements restent dans la liste.
+- [ ] 21.5 « Retirer l'agenda » demande une confirmation, puis les événements quittent la liste. Les tâches restent.
+- [ ] 21.6 Un événement au titre long (plus de 80 lettres) et plein d'accents s'affiche en entier, sans « � ».
+- [ ] 21.7 Menu ⋮ › « Agenda Proton » › « Changer le lien » : coller un lien puis « Annuler » pendant « Lecture… » :
+      rien ne change, l'agenda précédent reste.

@@ -42,6 +42,17 @@ prochain rappel demande la portée : « Seulement cette fois » change `next` se
 (`MM.shiftSeries`) ; changer la fréquence vaut toujours pour toute la série, sans question. La liste des tâches fait foi : on ne modifie jamais les
 notifications directement, on modifie les tâches puis on resynchronise.
 
+## Agenda
+
+Événements ponctuels de l'agenda, en lecture seule, mêlés aux tâches dans « À venir » (30 jours). Ils viennent d'un
+lien de partage vers un fichier iCalendar, collé dans menu ⋮ › « Agenda Proton » et lu avec `CapacitorHttp`
+(au lancement, et au retour dans l'appli après une heure). `MM.parseIcs()` écarte toute série, même une séance
+déplacée. Clé `monmemo-agenda`, à part des tâches. Le lien donne accès à tout l'agenda : ne jamais le mettre, ni les
+événements, dans les sauvegardes de l'appli, le journal, un message d'erreur ou le dépôt. (La sauvegarde Google d'Android les
+contient, comme les tâches : accepté par Sabine le 30/12.) `loggingBehavior: "none"` dans `capacitor.config.json` :
+sinon Capacitor écrit le lien et l'agenda dans le journal d'Android (logcat). Pour déboguer, l'enlever le temps d'un
+essai sans le commiter, ou inspecter la page depuis Chrome (`chrome://inspect`).
+
 ## Règles
 
 - Dépôt public : aucune information personnelle dans le code, les commits ou les PR
