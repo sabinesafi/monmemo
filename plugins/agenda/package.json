@@ -1,0 +1,12 @@
+{
+  "name": "monmemo-agenda",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Module Android de MonMémo : relit l'agenda sans ouvrir l'appli et affiche les notifications de 18h",
+  "license": "GPL-3.0-or-later",
+  "capacitor": {
+    "android": {
+      "src": "android"
+    }
+  }
+}
